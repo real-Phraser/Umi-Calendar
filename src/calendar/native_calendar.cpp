@@ -142,6 +142,91 @@ PopoverContent MakePopoverContent(const CalendarSnapshot& snapshot) {
     return content;
 }
 
+// English observances. The Solar Hijri rows come from the English Wikipedia list
+// "List of observances set by the Solar Hijri calendar"; the Hijri (lunar) rows
+// are the Iranian official observances from the Wikipedia list of Islamic
+// observances. Month and day are the calendar's own numbers, so no conversion
+// of the event's date is needed. Names are English; the events are local data.
+struct EnglishObservance {
+    bool solar;  // true: Solar Hijri month and day; false: Hijri month and day
+    int month;
+    int day;
+    const wchar_t* name;
+    bool holiday;
+};
+
+constexpr EnglishObservance kEnglishObservances[] = {
+    {true, 1, 1, L"Nowruz (Persian New Year)", true},
+    {true, 1, 2, L"Nowruz (Persian New Year)", true},
+    {true, 1, 3, L"Nowruz (Persian New Year)", true},
+    {true, 1, 4, L"Nowruz (Persian New Year)", true},
+    {true, 1, 12, L"Islamic Republic Day", true},
+    {true, 1, 13, L"Sizdah Bedar", true},
+    {true, 2, 12, L"Teacher's Day (Iran)", false},
+    {true, 3, 14, L"Anniversary of the Death of Khomeini", true},
+    {true, 3, 15, L"Anniversary of the 15 Khordad Uprising", true},
+    {true, 4, 13, L"Tirgan (mid-summer festival)", false},
+    {true, 5, 7, L"Amordadegan Festival", false},
+    {true, 6, 1, L"National Doctors' Day (Iran)", false},
+    {true, 6, 3, L"Day of Combat Against British Colonialism", true},
+    {true, 6, 31, L"Start of Sacred Defence Week", false},
+    {true, 7, 10, L"Mehregan (autumn festival)", false},
+    {true, 8, 7, L"Cyrus the Great Day", false},
+    {true, 9, 16, L"Student Day (Iran)", false},
+    {true, 9, 30, L"Yalda Night (winter solstice)", false},
+    {true, 10, 1, L"Khorram Rooz (Persian New Year, ancient)", false},
+    {true, 11, 10, L"Sadeh", false},
+    {true, 11, 22, L"Anniversary of the Islamic Revolution", true},
+    {true, 12, 5, L"Sepandarmazgan (Persian Day of Love)", false},
+    {true, 12, 15, L"Arbor Day (Iran)", false},
+    {true, 12, 29, L"Nationalization of the Oil Industry", true},
+    {false, 1, 1, L"Islamic New Year", true},
+    {false, 1, 9, L"Tasu'a", true},
+    {false, 1, 10, L"Ashura", true},
+    {false, 2, 28, L"Demise of the Prophet and Imam Hasan", true},
+    {false, 2, 30, L"Martyrdom of Imam Reza", true},
+    {false, 3, 12, L"Mawlid al-Nabi (Sunni)", false},
+    {false, 3, 17, L"Birth of the Prophet (Shia)", true},
+    {false, 7, 13, L"Birth of Imam Ali", true},
+    {false, 8, 15, L"Birth of Imam Mahdi", true},
+    {false, 9, 1, L"Start of Ramadan", false},
+    {false, 9, 21, L"Martyrdom of Imam Ali", true},
+    {false, 9, 23, L"Laylat al-Qadr (Night of Power)", true},
+    {false, 10, 1, L"Eid al-Fitr", true},
+    {false, 11, 25, L"Dahw al-Ard (Earth Spreading)", true},
+    {false, 12, 9, L"Day of Arafah", true},
+    {false, 12, 10, L"Eid al-Adha", true},
+    {false, 12, 18, L"Eid al-Ghadir", true},
+};
+
+// Fills the card's events and holiday flag from the English table above, for
+// today's dates. Holidays are listed first, as on the Persian card.
+void FillEnglishOccasions(PopoverContent& content) {
+    content.occasions.clear();
+    content.holiday = false;
+    for (const bool wantHoliday : {true, false}) {
+        for (const EnglishObservance& item : kEnglishObservances) {
+            if (item.holiday != wantHoliday) {
+                continue;
+            }
+            const bool matches =
+                item.solar ? (content.jalali.month == item.month && content.jalali.day == item.day)
+                           : (content.hasHijri && content.hijri.month == item.month &&
+                              content.hijri.day == item.day);
+            if (!matches) {
+                continue;
+            }
+            Occasion occasion;
+            occasion.text = item.name;
+            occasion.holiday = item.holiday;
+            content.occasions.push_back(occasion);
+            if (item.holiday) {
+                content.holiday = true;
+            }
+        }
+    }
+}
+
 void ApplyLanguage(PopoverContent& content, bool english) {
     if (!english) {
         return;
@@ -172,6 +257,8 @@ void ApplyLanguage(PopoverContent& content, bool english) {
     if (content.hijri.month >= 1 && content.hijri.month <= 12) {
         content.hijriMonthName = kHijriMonths[content.hijri.month - 1];
     }
+
+    FillEnglishOccasions(content);
 }
 
 }  // namespace segah

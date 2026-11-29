@@ -26,13 +26,13 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName",      "Segah Project"
-            VALUE "FileDescription",  "Segah Persian calendar and taskbar date popover"
+            VALUE "CompanyName",      "Umi Calendar"
+            VALUE "FileDescription",  "Umi Calendar taskbar date popover"
             VALUE "FileVersion",      "1.0.0.0"
-            VALUE "InternalName",     "segah"
-            VALUE "LegalCopyright",   "Copyright (C) 2026 Segah Project"
-            VALUE "OriginalFilename", "segah.exe"
-            VALUE "ProductName",      "Segah"
+            VALUE "InternalName",     "umi-calendar"
+            VALUE "LegalCopyright",   "Copyright (C) 2026 Umi Calendar"
+            VALUE "OriginalFilename", "umi-calendar.exe"
+            VALUE "ProductName",      "Umi Calendar"
             VALUE "ProductVersion",   "1.0.0.0"
         END
     END

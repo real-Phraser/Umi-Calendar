@@ -14,11 +14,11 @@
 namespace segah::setup {
 namespace {
 
-constexpr wchar_t kInstallDirName[] = L"segah";
+constexpr wchar_t kInstallDirName[] = L"UmiCalendar";
 constexpr wchar_t kProgramsDirName[] = L"Programs";
-constexpr wchar_t kShortcutName[] = L"segah.lnk";
+constexpr wchar_t kShortcutName[] = L"Umi Calendar.lnk";
 constexpr wchar_t kRunKeyPath[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-constexpr wchar_t kRunValueName[] = L"segah";
+constexpr wchar_t kRunValueName[] = L"UmiCalendar";
 constexpr wchar_t kUninstallKeyPath[] =
     L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\segah";
 constexpr wchar_t kSettingsKeyPath[] = L"Software\\AyubSoftware\\segah";
@@ -237,7 +237,7 @@ bool CreateShortcut(const std::wstring& shortcutPath, const std::wstring& target
     }
     link->SetPath(target.c_str());
     link->SetWorkingDirectory(workDir.c_str());
-    link->SetDescription(L"Segah - Windows 11 taskbar date popover");
+    link->SetDescription(L"Umi Calendar - Windows 11 taskbar date popover");
     link->SetIconLocation(target.c_str(), 0);
 
     IPersistFile* persist = nullptr;
@@ -359,7 +359,7 @@ void Uninstall(const ProgressCallback& progress) {
     killStartup.dwFlags = STARTF_USESHOWWINDOW;
     killStartup.wShowWindow = SW_HIDE;
     PROCESS_INFORMATION killProcess{};
-    wchar_t killCommand[] = L"taskkill /f /im segah.exe";
+    wchar_t killCommand[] = L"taskkill /f /im umi-calendar.exe";
     if (CreateProcessW(nullptr, killCommand, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
                        nullptr, &killStartup, &killProcess)) {
         WaitForSingleObject(killProcess.hProcess, 5000);

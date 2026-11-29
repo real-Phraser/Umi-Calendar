@@ -8,10 +8,10 @@ namespace segah::setup {
 constexpr int kFontResourceId = 200;
 constexpr int kSplashIconResourceId = 400;
 
-constexpr wchar_t kAppExeName[] = L"segah.exe";
+constexpr wchar_t kAppExeName[] = L"umi-calendar.exe";
 constexpr wchar_t kUninstallExeName[] = L"uninstall.exe";
-constexpr wchar_t kProductName[] = L"Segah";
+constexpr wchar_t kProductName[] = L"Umi Calendar";
 constexpr wchar_t kVersion[] = L"1.0.0";
-constexpr wchar_t kPublisher[] = L"Segah Project";
+constexpr wchar_t kPublisher[] = L"Umi Calendar";
 
 }  // namespace segah::setup

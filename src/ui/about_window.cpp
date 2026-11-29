@@ -27,14 +27,14 @@ constexpr wchar_t kTimeIrUrl[] = L"https://www.time.ir";
 constexpr wchar_t kAuthorName[] = L"سیدایوب کوکبی";
 constexpr wchar_t kAuthorUrl[] = L"https://x.com/ayub_kokabi";
 
-constexpr wchar_t kTitle[] = L"درباره سه‌گاه";
+constexpr wchar_t kTitle[] = L"About Umi Calendar";
 constexpr wchar_t kSubtitle[] =
     L"تاریخ خورشیدی، قمری، میلادی به همراه مناسبت‌ها و "
     L"تعطیلات";
 constexpr wchar_t kThanksHeading[] = L"با سپاس از:";
 constexpr wchar_t kThanksFont[] = L"زنده یاد صابر راستی کردار برای فونت زیبای وزیرمتن";
 constexpr wchar_t kThanksCalendar[] = L"سایت time.ir برای ارائه خدمات تقویم و زمان";
-constexpr wchar_t kSupportTitle[] = L"حمایت از سه‌گاه";
+constexpr wchar_t kSupportTitle[] = L"Support Umi Calendar";
 constexpr wchar_t kSupportBody[] =
     L"اگر مایل بودید می‌توانید از این پروژه "
     L"با شماره کارت زیر حمایت کنید:";

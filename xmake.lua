@@ -7,7 +7,7 @@
 --   xmake format                 reformat src/ with clang-format
 --   xmake format-check           verify formatting (dry run)
 
-set_project("segah")
+set_project("umi-calendar")
 set_version("1.0.0")
 set_description("Windows 11 taskbar date popover with Jalali, Gregorian and Hijri dates (C++17)")
 set_allowedplats("windows")
@@ -28,7 +28,7 @@ option("warnings_as_errors")
     set_description("Treat compiler warnings as errors (/WX).")
 option_end()
 
-target("segah")
+target("umi-calendar")
     set_kind("binary")
     add_rules("mode.debug", "mode.release")
 
@@ -87,11 +87,11 @@ target("setup")
     -- compilation runs before the segah dependency is linked; after_link runs
     -- inside the link job which does wait for add_deps. Layout at EOF:
     -- [segah.exe bytes][magic "SEGAHPY1"][uint64 payload size, little-endian].
-    add_deps("segah")
+    add_deps("umi-calendar")
 
     after_link(function (target, opt)
         local payload = path.join(os.projectdir(), "build", "windows", "x64",
-                                 "release", "segah.exe")
+                                 "release", "umi-calendar.exe")
         local exe = target:targetfile()
         local magic = "SEGAHPY1"
 

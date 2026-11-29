@@ -845,7 +845,7 @@ wstring CacheFilePath() {
         return {};
     }
     wstring path(buffer, length);
-    path += L"\\Segah";
+    path += L"\\UmiCalendar";
     CreateDirectoryW(path.c_str(), nullptr);
     path += L"\\today.json";
     return path;

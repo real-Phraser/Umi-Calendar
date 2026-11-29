@@ -14,12 +14,12 @@
 namespace segah {
 namespace {
 
-constexpr wchar_t kMessageWindowClass[] = L"SegahMessageWindow";
+constexpr wchar_t kMessageWindowClass[] = L"UmiCalendarMessageWindow";
 
 // Run-at-logon entry that the tray menu toggles. It lives in the current user's
 // own Run key, so it never needs elevation and is easy to remove again.
 constexpr wchar_t kRunKeyPath[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-constexpr wchar_t kRunValueName[] = L"Segah";
+constexpr wchar_t kRunValueName[] = L"UmiCalendar";
 
 std::wstring QuotedExecutablePath() {
     wchar_t buffer[MAX_PATH * 2]{};
@@ -353,7 +353,7 @@ bool ClockApp::CreateMessageWindow() {
 
     // A 1x1 window gives the tray menu a real foreground owner. It is moved
     // completely off screen and is never shown to the user.
-    window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_LAYERED, kMessageWindowClass, L"Segah",
+    window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_LAYERED, kMessageWindowClass, L"Umi Calendar",
                               WS_POPUP, -32000, -32000, 1, 1, nullptr, nullptr, instance_, this);
     if (window_ == nullptr) {
         return false;
@@ -802,7 +802,7 @@ void ClockApp::AddTrayIcon() {
     if (tray_.IsAdded() || window_ == nullptr || icon_ == nullptr) {
         return;
     }
-    tray_.Add(window_, icon_, L"سه‌گاه");
+    tray_.Add(window_, icon_, L"Umi Calendar");
 }
 
 void ClockApp::ShowTrayMenu() {

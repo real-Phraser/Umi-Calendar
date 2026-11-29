@@ -40,7 +40,7 @@ constexpr float kBarHeightDip = 5.0F;
 constexpr float kBarBottomMarginDip = 22.0F;
 constexpr float kBarTopGapDip = 14.0F;
 
-constexpr wchar_t kTitleText[] = L"سه‌گاه";
+constexpr wchar_t kTitleText[] = L"Umi Calendar";
 constexpr wchar_t kSubtitleText[] =
     L"تاریخ خورشیدی، قمری، میلادی به همراه مناسبت‌ها و "
     L"تعطیلات";
