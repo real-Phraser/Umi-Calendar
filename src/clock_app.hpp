@@ -117,7 +117,6 @@ private:
     bool suppressNativeClock_ = false;
     ULONGLONG lastTrayRetryTick_ = 0;
     ULONGLONG lastTopMostTick_ = 0;
-    ULONGLONG lastNativeSweepTick_ = 0;
     std::atomic<ULONGLONG> hoverSinceTick_{0};
 };
 

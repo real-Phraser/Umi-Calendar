@@ -600,12 +600,10 @@ void ClockApp::OnPoll() {
         }
     }
 
-    // The fallback sweep only runs while the replacement is on, the pointer is
-    // actually near the clock or the card, and a little time has passed since
-    // the last sweep. It never runs on every poll tick.
-    if (NativeSuppressionActive() && (overClock || tooltip_.IsVisible()) &&
-        now - lastNativeSweepTick_ >= kNativeSweepIntervalMs) {
-        lastNativeSweepTick_ = now;
+    // While the replacement is active, hide any native clock tooltip/flyout as
+    // soon as the pointer is on the clock or our card is visible. This runs
+    // every poll so the native hover tooltip cannot flash up between sweeps.
+    if (NativeSuppressionActive() && (overClock || tooltip_.IsVisible())) {
         SuppressNativeClockTooltip();
     }
     if (!TaskbarIsUnderClock(placement_)) {

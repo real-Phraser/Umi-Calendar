@@ -19,15 +19,13 @@ constexpr wchar_t kTrayPanelClass[] = L"UmiCalendarTrayPanel";
 constexpr UINT_PTR kAnimationTimerId = 1;
 
 constexpr wchar_t kTitleText[] = L"Umi Calendar";
-constexpr wchar_t kSubtitlePersian[] = L"سه‌گاه";
-constexpr wchar_t kSubtitleEnglish[] = L"Segah · v1.0.0";
+constexpr wchar_t kSubtitleText[] = L"Umi Calendar";
 
 constexpr wchar_t kDarkThemeLabel[] = L"Dark theme";
 constexpr wchar_t kGlassThemeLabel[] = L"Glass theme";
 constexpr wchar_t kEnglishLabel[] = L"English";
 constexpr wchar_t kStartupLabel[] = L"Start with Windows";
 constexpr wchar_t kSuppressNativeLabel[] = L"Suppress clock flyout";
-constexpr wchar_t kAboutLabel[] = L"About";
 constexpr wchar_t kExitLabel[] = L"Exit";
 
 // One entry of the panel: the label the card draws and the command it sends
@@ -45,12 +43,11 @@ constexpr RowSpec kRows[] = {
     {kEnglishLabel, kTrayEnglishCommand, false},
     {kStartupLabel, kTrayStartupCommand, false},
     {kSuppressNativeLabel, kTraySuppressNativeCommand, false},
-    {kAboutLabel, kTrayAboutCommand, false},
     {kExitLabel, kTrayExitCommand, true},
 };
 
 // The header separator sits after the five switches, the second one before
-// the two actions; the row indices where each group starts and ends.
+// the action row.
 constexpr size_t kToggleCount = 5;
 constexpr size_t kRowCount = std::size(kRows);
 
@@ -381,8 +378,8 @@ bool TrayPanel::Render() {
     context->DrawText(kTitleText, static_cast<UINT32>(std::size(kTitleText) - 1), titleFormat.Get(),
                       D2D1::RectF(textLeft, titleTop, right, titleTop + titleHeight),
                       textBrush.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
-    const wchar_t* const subtitle = state_.english ? kSubtitleEnglish : kSubtitlePersian;
-    context->DrawText(subtitle, static_cast<UINT32>(std::wcslen(subtitle)), subtitleFormat.Get(),
+    context->DrawText(kSubtitleText, static_cast<UINT32>(std::wcslen(kSubtitleText)),
+                      subtitleFormat.Get(),
                       D2D1::RectF(textLeft, titleTop + titleHeight, right,
                                   titleTop + titleHeight + subtitleHeight),
                       mutedBrush.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
@@ -436,19 +433,6 @@ bool TrayPanel::Render() {
                 D2D1::Ellipse(D2D1::Point2F(knobCenterX, switchTop + switchHeight * 0.5F),
                               knobRadius, knobRadius),
                 knobBrush.Get());
-        } else if (row.command == kTrayAboutCommand) {
-            const float chevron = 5.0F * s;
-            const float chevronRight = static_cast<float>(row.rect.right) - 12.0F * s;
-            const float chevronLeft = chevronRight - chevron;
-            const float chevronCenter =
-                static_cast<float>(row.rect.top) + rowHeightF * 0.5F;
-            labelRight = chevronLeft - 8.0F * s;
-            context->DrawLine(D2D1::Point2F(chevronLeft, chevronCenter - chevron),
-                              D2D1::Point2F(chevronRight, chevronCenter), mutedBrush.Get(),
-                              1.4F * s);
-            context->DrawLine(D2D1::Point2F(chevronRight, chevronCenter),
-                              D2D1::Point2F(chevronLeft, chevronCenter + chevron),
-                              mutedBrush.Get(), 1.4F * s);
         }
 
         const RowSpec& spec = kRows[index];

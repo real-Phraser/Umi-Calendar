@@ -21,10 +21,9 @@ constexpr ULONGLONG kPopoverHoverDelayMs = 500;
 // back on top this often while visible.
 constexpr ULONGLONG kTopMostReassertIntervalMs = 500;
 
-// The fallback sweep that hides a native flyout which slipped through is kept
-// off the 50 ms poll path: enumerating every top-level window 20 times a second
-// is needless work while the card is simply being read.
-constexpr ULONGLONG kNativeSweepIntervalMs = 200;
+// The native clock suppression sweep runs on the 50 ms poll while the pointer
+// is on the clock or the replacement card is visible, so the native hover
+// tooltip cannot flash up between ticks.
 
 constexpr UINT kTrayDarkThemeCommand = 40001;
 constexpr UINT kTrayStartupCommand = 40002;
