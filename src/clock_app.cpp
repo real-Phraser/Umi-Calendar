@@ -739,7 +739,8 @@ bool ClockApp::ShouldSuppressNativeFlyout(HWND window) const {
         return false;
     }
     RECT overlap{};
-    return IntersectRect(&overlap, &rect, &PlacementBounds(placement)) != 0;
+    const RECT bounds = PlacementBounds(placement);
+    return IntersectRect(&overlap, &rect, &bounds) != 0;
 }
 
 BOOL CALLBACK ClockApp::HideNativeFlyoutProc(HWND window, LPARAM lParam) {
