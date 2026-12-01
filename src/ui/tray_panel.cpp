@@ -144,14 +144,14 @@ bool TrayPanel::Render() {
         DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     const auto titleFormat = device_->CreateTextFormat(
         15.0F * s, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT,
-        DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
+        DWRITE_FONT_WEIGHT_SEMI_BOLD);
     const auto subtitleFormat = device_->CreateTextFormat(
         11.0F * s, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT,
         DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     if (labelFormat == nullptr || titleFormat == nullptr || subtitleFormat == nullptr) {
         return false;
     }
-    titleFormat->SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD);
 
     bodyLeft_ = margin;
     bodyTop_ = margin;
