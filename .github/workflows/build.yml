@@ -18,9 +18,12 @@ jobs:
       - name: Build application and installer
         run: xmake
       - name: Install WiX
-        run: dotnet tool install --global wix
+        run: dotnet tool install --global wix --version 6.0.2
       - name: Build MSI
-        run: wix build installer/umi-calendar.wxs -d SourceExe=build/windows/x64/release/umi-calendar.exe -o build/windows/x64/release/UmiCalendar.msi
+        shell: pwsh
+        run: |
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          wix build installer/umi-calendar.wxs -d SourceExe=build/windows/x64/release/umi-calendar.exe -o build/windows/x64/release/UmiCalendar.msi
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
