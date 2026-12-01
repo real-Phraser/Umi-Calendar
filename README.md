@@ -8,8 +8,7 @@
 <div align="right">
 
 ------
-<img src="demo3.png" alt="Segah Demo">
-<img src="demo2.png" alt="Segah Demo">
+
 
 
 ## امکانات
