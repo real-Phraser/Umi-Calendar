@@ -1,0 +1,31 @@
+name: Build Umi Calendar for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Xmake
+        uses: xmake-io/github-action-setup-xmake@v1
+      - name: Configure
+        run: xmake f -p windows -a x64 -m release
+      - name: Build application and installer
+        run: xmake
+      - name: Install WiX
+        run: dotnet tool install --global wix
+      - name: Build MSI
+        run: wix build installer/umi-calendar.wxs -d SourceExe=build/windows/x64/release/umi-calendar.exe -o build/windows/x64/release/UmiCalendar.msi
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: UmiCalendar-Windows-x64
+          path: |
+            build/windows/x64/release/*.exe
+            build/windows/x64/release/*.msi
+          if-no-files-found: error
