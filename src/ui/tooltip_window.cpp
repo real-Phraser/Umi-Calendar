@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cwchar>
 #include <iterator>
 #include <string>
@@ -34,7 +35,204 @@ struct EventLayout {
     std::wstring text;
 };
 
-constexpr wchar_t kAboutRowText[] = L"درباره سه‌گاه";
+constexpr wchar_t kGithubUrl[] = L"https://github.com/real-Phraser";
+constexpr wchar_t kLanguageToggleText[] = L"EN/FA";
+constexpr wchar_t kOfflineNoteEnglish[] =
+    L"Time.ir data has not been received; the dates are approximate and calculated with less accuracy.";
+
+// The GitHub mark is the 16 by 16 Octicons path. Direct2D has no path-string
+// parser, so the SVG commands are read here and fed to a geometry sink.
+constexpr char kGithubMarkPath[] =
+    "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z";
+
+Microsoft::WRL::ComPtr<ID2D1PathGeometry> CreateGithubGeometry(ID2D1Factory1* factory) {
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> geometry;
+    Microsoft::WRL::ComPtr<ID2D1GeometrySink> sink;
+    if (factory == nullptr || FAILED(factory->CreatePathGeometry(geometry.ReleaseAndGetAddressOf())) ||
+        FAILED(geometry->Open(sink.ReleaseAndGetAddressOf()))) {
+        return nullptr;
+    }
+    const std::string path(kGithubMarkPath);
+    size_t pos = 0;
+    const auto isSeparator = [](char c) {
+        return c == ' ' || c == ',' || c == '\t' || c == '\r' || c == '\n';
+    };
+    const auto isNumberStart = [](char c) {
+        return (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '+';
+    };
+    const auto skipSeparators = [&] {
+        while (pos < path.size() && isSeparator(path[pos])) {
+            ++pos;
+        }
+    };
+    const auto readNumber = [&]() -> float {
+        skipSeparators();
+        const size_t start = pos;
+        if (pos < path.size() && (path[pos] == '-' || path[pos] == '+')) {
+            ++pos;
+        }
+        bool seenDot = false;
+        while (pos < path.size()) {
+            const char c = path[pos];
+            if (c >= '0' && c <= '9') {
+                ++pos;
+            } else if (c == '.' && !seenDot) {
+                seenDot = true;
+                ++pos;
+            } else {
+                break;
+            }
+        }
+        return std::strtof(path.substr(start, pos - start).c_str(), nullptr);
+    };
+    const auto readFlag = [&]() -> bool {
+        skipSeparators();
+        if (pos >= path.size()) {
+            return false;
+        }
+        const bool value = path[pos] == '1';
+        ++pos;
+        return value;
+    };
+
+    float currentX = 0.0F;
+    float currentY = 0.0F;
+    float startX = 0.0F;
+    float startY = 0.0F;
+    float controlX = 0.0F;
+    float controlY = 0.0F;
+    char command = 0;
+    bool figureOpen = false;
+    bool previousCubic = false;
+    bool valid = true;
+    while (valid) {
+        skipSeparators();
+        if (pos >= path.size()) {
+            break;
+        }
+        const char c = path[pos];
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+            command = c;
+            ++pos;
+        } else if (!isNumberStart(c)) {
+            valid = false;
+            break;
+        }
+        const bool relative = command >= 'a' && command <= 'z';
+        const char upper = relative ? static_cast<char>(command - 'a' + 'A') : command;
+        const float offsetX = relative ? currentX : 0.0F;
+        const float offsetY = relative ? currentY : 0.0F;
+        switch (upper) {
+            case 'M': {
+                const float x = readNumber() + offsetX;
+                const float y = readNumber() + offsetY;
+                if (figureOpen) {
+                    sink->EndFigure(D2D1_FIGURE_END_OPEN);
+                }
+                sink->BeginFigure(D2D1::Point2F(x, y), D2D1_FIGURE_BEGIN_FILLED);
+                figureOpen = true;
+                currentX = startX = x;
+                currentY = startY = y;
+                command = relative ? 'l' : 'L';
+                previousCubic = false;
+                break;
+            }
+            case 'L': {
+                const float x = readNumber() + offsetX;
+                const float y = readNumber() + offsetY;
+                sink->AddLine(D2D1::Point2F(x, y));
+                currentX = x;
+                currentY = y;
+                previousCubic = false;
+                break;
+            }
+            case 'H': {
+                const float x = readNumber() + offsetX;
+                sink->AddLine(D2D1::Point2F(x, currentY));
+                currentX = x;
+                previousCubic = false;
+                break;
+            }
+            case 'V': {
+                const float y = readNumber() + offsetY;
+                sink->AddLine(D2D1::Point2F(currentX, y));
+                currentY = y;
+                previousCubic = false;
+                break;
+            }
+            case 'C': {
+                const float x1 = readNumber() + offsetX;
+                const float y1 = readNumber() + offsetY;
+                const float x2 = readNumber() + offsetX;
+                const float y2 = readNumber() + offsetY;
+                const float x = readNumber() + offsetX;
+                const float y = readNumber() + offsetY;
+                sink->AddBezier(D2D1::BezierSegment(D2D1::Point2F(x1, y1), D2D1::Point2F(x2, y2),
+                                                    D2D1::Point2F(x, y)));
+                controlX = x2;
+                controlY = y2;
+                currentX = x;
+                currentY = y;
+                previousCubic = true;
+                break;
+            }
+            case 'S': {
+                const float x2 = readNumber() + offsetX;
+                const float y2 = readNumber() + offsetY;
+                const float x = readNumber() + offsetX;
+                const float y = readNumber() + offsetY;
+                const float x1 = previousCubic ? 2.0F * currentX - controlX : currentX;
+                const float y1 = previousCubic ? 2.0F * currentY - controlY : currentY;
+                sink->AddBezier(D2D1::BezierSegment(D2D1::Point2F(x1, y1), D2D1::Point2F(x2, y2),
+                                                    D2D1::Point2F(x, y)));
+                controlX = x2;
+                controlY = y2;
+                currentX = x;
+                currentY = y;
+                previousCubic = true;
+                break;
+            }
+            case 'A': {
+                const float rx = readNumber();
+                const float ry = readNumber();
+                const float rotation = readNumber();
+                const bool largeArc = readFlag();
+                const bool sweep = readFlag();
+                const float x = readNumber() + offsetX;
+                const float y = readNumber() + offsetY;
+                sink->AddArc(D2D1::ArcSegment(
+                    D2D1::Point2F(x, y), D2D1::SizeF(rx, ry), rotation,
+                    sweep ? D2D1_SWEEP_DIRECTION_CLOCKWISE : D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
+                    largeArc ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
+                currentX = x;
+                currentY = y;
+                previousCubic = false;
+                break;
+            }
+            case 'Z': {
+                if (figureOpen) {
+                    sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+                    figureOpen = false;
+                }
+                currentX = startX;
+                currentY = startY;
+                previousCubic = false;
+                command = 0;
+                break;
+            }
+            default:
+                valid = false;
+                break;
+        }
+    }
+    if (valid && figureOpen) {
+        sink->EndFigure(D2D1_FIGURE_END_OPEN);
+    }
+    if (!valid || FAILED(sink->Close())) {
+        return nullptr;
+    }
+    return geometry;
+}
 
 // Shown when today's page was never downloaded or parsed, so the dates and the
 // events come from the local conversion rather than from time.ir.
@@ -133,11 +331,18 @@ void TooltipWindow::Destroy() {
     device_ = nullptr;
     links_.clear();
     hoveredLink_ = -1;
-    hoveredAbout_ = false;
+    hoveredGithub_ = false;
+    hoveredLang_ = false;
 }
 
-bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, const RECT& monitor,
+bool TooltipWindow::Render(const PopoverContent& source, const RECT& clock, const RECT& monitor,
                            UINT dpi) {
+    // The stored content is Persian; in English mode the labels are swapped on a copy.
+    PopoverContent content = source;
+    ApplyLanguage(content, english_);
+    const bool rtl = !english_;
+    const DWRITE_READING_DIRECTION reading =
+        rtl ? DWRITE_READING_DIRECTION_RIGHT_TO_LEFT : DWRITE_READING_DIRECTION_LEFT_TO_RIGHT;
     ID2D1DeviceContext* const context = surface_.Context();
     ID2D1Factory1* const d2dFactory = device_->D2DFactory();
     IDWriteFactory5* const dwriteFactory = device_->TextFactory();
@@ -160,42 +365,52 @@ bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, con
     const int holidayHeight = std::max(16, static_cast<int>(std::lround(21.0F * s)));
     const int holidayGap = std::max(2, static_cast<int>(std::lround(3.0F * s)));
 
+    // English mode keeps Western digits; Persian mode writes them in Persian.
+    const auto digits = [this](const std::wstring& text) -> std::wstring {
+        return english_ ? text : ToPersianDigits(text);
+    };
     std::vector<DateRow> rows;
-    rows.push_back({ToPersianDigits(FormatDate(content.jalali)), content.jalaliMonthName});
-    rows.push_back({ToPersianDigits(FormatDate(content.gregorian)), content.gregorianMonthName});
+    // The requested Shahanshahi year uses the modern 1180-year offset:
+    // Jalali 1405 is displayed as 2585. Month and day follow the Jalali date.
+    Date shahanshahi = content.jalali;
+    shahanshahi.year += 1180;
+    rows.push_back({digits(FormatDate(shahanshahi)), content.jalaliMonthName});
+    rows.push_back({digits(FormatDate(content.jalali)), content.jalaliMonthName});
+    rows.push_back({digits(FormatDate(content.gregorian)), content.gregorianMonthName});
     if (content.hasHijri) {
-        rows.push_back({ToPersianDigits(FormatDate(content.hijri)), content.hijriMonthName});
+        rows.push_back({digits(FormatDate(content.hijri)), content.hijriMonthName});
     }
 
     const auto dateFormat = device_->CreateTextFormat(
-        16.0F * s, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT,
-        DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-    const auto monthFormat = device_->CreateTextFormat(
-        16.0F * s, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT,
-        DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-    const auto weekdayFormat = device_->CreateTextFormat(
-        18.0F * s, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT,
-        DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-    const auto occasionFormat = device_->CreateTextFormat(
-        12.0F * s, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT,
-        DWRITE_WORD_WRAPPING_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
-    const auto holidayFormat = device_->CreateTextFormat(
-        12.5F * s, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT,
-        DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-    // The About row stays on the right, as the rest of the card reads right to
-    // left, but is centred vertically in the band between the separator above it
-    // and the card's bottom edge instead of resting on that edge.
-    const auto aboutFormat = device_->CreateTextFormat(
-        12.5F * s, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT,
-        DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        16.0F * s, rtl ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_LEADING,
+        DWRITE_READING_DIRECTION_LEFT_TO_RIGHT, DWRITE_WORD_WRAPPING_NO_WRAP,
+        DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    const auto monthFormat =
+        device_->CreateTextFormat(16.0F * s, DWRITE_TEXT_ALIGNMENT_LEADING, reading,
+                                  DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    const auto weekdayFormat =
+        device_->CreateTextFormat(18.0F * s, DWRITE_TEXT_ALIGNMENT_LEADING, reading,
+                                  DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    const auto occasionFormat =
+        device_->CreateTextFormat(12.0F * s, DWRITE_TEXT_ALIGNMENT_LEADING, reading,
+                                  DWRITE_WORD_WRAPPING_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+    const auto holidayFormat =
+        device_->CreateTextFormat(12.5F * s, DWRITE_TEXT_ALIGNMENT_LEADING, reading,
+                                  DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    // The footer controls follow the reading direction, but are centred
+    // vertically in the band between the separator above them and the card's
+    // bottom edge instead of resting on that edge.
+    const auto aboutFormat =
+        device_->CreateTextFormat(12.5F * s, DWRITE_TEXT_ALIGNMENT_LEADING, reading,
+                                  DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     const auto dayNumberFormat = device_->CreateTextFormat(
         54.0F * s, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT,
         DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     // The warning under the dates is deliberately quiet: small, brown, and
     // wrapped over as many lines as it needs.
-    const auto noteFormat = device_->CreateTextFormat(
-        11.5F * s, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT,
-        DWRITE_WORD_WRAPPING_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+    const auto noteFormat =
+        device_->CreateTextFormat(11.5F * s, DWRITE_TEXT_ALIGNMENT_LEADING, reading,
+                                  DWRITE_WORD_WRAPPING_WRAP, DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
     if (dateFormat == nullptr || monthFormat == nullptr || weekdayFormat == nullptr ||
         occasionFormat == nullptr || holidayFormat == nullptr || aboutFormat == nullptr ||
         dayNumberFormat == nullptr || noteFormat == nullptr) {
@@ -244,10 +459,12 @@ bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, con
     const int noteGap = std::max(4, static_cast<int>(std::lround(7.0F * s)));
     int noteHeight = 0;
     Microsoft::WRL::ComPtr<IDWriteTextLayout> noteLayout;
+    const std::wstring noteText =
+        english_ ? std::wstring(kOfflineNoteEnglish) : std::wstring(kOfflineNote);
     if (!content.fromApi) {
         const float noteWidth = static_cast<float>(bodyWidth - (padding * 2));
         if (SUCCEEDED(dwriteFactory->CreateTextLayout(
-                kOfflineNote, static_cast<UINT32>(std::size(kOfflineNote) - 1), noteFormat.Get(),
+                noteText.c_str(), static_cast<UINT32>(noteText.size()), noteFormat.Get(),
                 noteWidth, 4096.0F, noteLayout.ReleaseAndGetAddressOf())) &&
             noteLayout != nullptr) {
             DWRITE_TEXT_METRICS metrics{};
@@ -385,13 +602,52 @@ bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, con
         static_cast<float>(bodyLeft_ + bodyWidth), static_cast<float>(bodyTop_ + bodyHeight));
     const D2D1_ROUNDED_RECT bodyShape = D2D1::RoundedRect(bodyRect, radius_, radius_);
 
-    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> const bodyBrush =
-        CreateCardBrush(context, bodyRect);
-    if (bodyBrush == nullptr) {
-        context->EndDraw();
-        return false;
+    // Glass changes only the material; dark changes only the palette. The two
+    // are combined here, so dark glass is a first-class appearance rather than
+    // a special case.
+    const ThemePalette palette = MakeThemePalette(theme_);
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> bodyBrush;
+    if (!theme_.dark && !theme_.glass) {
+        bodyBrush = CreateCardBrush(context, bodyRect);
     }
-    context->FillRoundedRectangle(bodyShape, bodyBrush.Get());
+    if (theme_.glass) {
+        Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glassBrush;
+        if (FAILED(context->CreateSolidColorBrush(palette.glassTint,
+                                                  glassBrush.ReleaseAndGetAddressOf()))) {
+            context->EndDraw();
+            return false;
+        }
+        context->FillRoundedRectangle(bodyShape, glassBrush.Get());
+        const D2D1_GRADIENT_STOP sheenStops[2] = {
+            {0.0F, palette.glassSheen},
+            {0.55F, Color(255, 255, 255, 0.0F)},
+        };
+        Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> sheenStopCollection;
+        Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> sheenBrush;
+        if (SUCCEEDED(context->CreateGradientStopCollection(sheenStops, 2, D2D1_GAMMA_1_0,
+                                                            D2D1_EXTEND_MODE_CLAMP,
+                                                            sheenStopCollection.ReleaseAndGetAddressOf())) &&
+            SUCCEEDED(context->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties(D2D1::Point2F(bodyRect.left, bodyRect.top),
+                                                    D2D1::Point2F(bodyRect.left, bodyRect.bottom)),
+                sheenStopCollection.Get(), sheenBrush.ReleaseAndGetAddressOf()))) {
+            context->FillRoundedRectangle(bodyShape, sheenBrush.Get());
+        }
+    } else if (theme_.dark) {
+        Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> darkBodyBrush;
+        if (FAILED(context->CreateSolidColorBrush(palette.darkBody,
+                                                  darkBodyBrush.ReleaseAndGetAddressOf()))) {
+            context->EndDraw();
+            return false;
+        }
+        context->FillRoundedRectangle(bodyShape, darkBodyBrush.Get());
+    } else {
+        if (bodyBrush == nullptr) {
+            context->EndDraw();
+            return false;
+        }
+        context->FillRoundedRectangle(bodyShape, bodyBrush.Get());
+    }
 
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> borderBrush;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> textBrush;
@@ -400,20 +656,17 @@ bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, con
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> separatorBrush;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> linkBrush;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> dayNumberBrush;
-    if (FAILED(context->CreateSolidColorBrush(Color(221, 211, 196),
-                                              borderBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(37, 33, 28),
-                                              textBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(63, 57, 49),
-                                              occasionBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(190, 43, 43),
-                                              holidayBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(231, 223, 211),
-                                              separatorBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(150, 94, 42),
-                                              linkBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(168, 128, 80),
-                                              dayNumberBrush.ReleaseAndGetAddressOf()))) {
+    if (FAILED(context->CreateSolidColorBrush(palette.border, borderBrush.ReleaseAndGetAddressOf())) ||
+        FAILED(context->CreateSolidColorBrush(palette.text, textBrush.ReleaseAndGetAddressOf())) ||
+        FAILED(context->CreateSolidColorBrush(palette.occasion,
+                                             occasionBrush.ReleaseAndGetAddressOf())) ||
+        FAILED(context->CreateSolidColorBrush(palette.holiday,
+                                             holidayBrush.ReleaseAndGetAddressOf())) ||
+        FAILED(context->CreateSolidColorBrush(palette.separator,
+                                             separatorBrush.ReleaseAndGetAddressOf())) ||
+        FAILED(context->CreateSolidColorBrush(palette.link, linkBrush.ReleaseAndGetAddressOf())) ||
+        FAILED(context->CreateSolidColorBrush(palette.day,
+                                             dayNumberBrush.ReleaseAndGetAddressOf()))) {
         context->EndDraw();
         return false;
     }
@@ -432,7 +685,10 @@ bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, con
         D2D1::Point2F(static_cast<float>(arrowCenter_), tipY),
     };
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> arrowBrush;
-    const D2D1_COLOR_F arrowColor = above_ ? Color(246, 240, 229) : Color(255, 253, 248);
+    const D2D1_COLOR_F arrowColor =
+        theme_.glass ? palette.glassTint
+                     : theme_.dark ? palette.darkBody
+                                   : (above_ ? Color(246, 240, 229) : Color(255, 253, 248));
     if (FAILED(context->CreateSolidColorBrush(arrowColor, arrowBrush.ReleaseAndGetAddressOf()))) {
         context->EndDraw();
         return false;
@@ -455,13 +711,12 @@ bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, con
     const float right = static_cast<float>(bodyLeft_ + bodyWidth - padding);
     const float left = static_cast<float>(bodyLeft_ + padding);
 
-    // The day number lives in the free column on the left, so the weekday and
-    // the three date rows start where that column ends. The column is measured
-    // from the number itself, so a one digit day takes a narrower column than a
-    // two digit one, and the number is centred in whatever space that leaves.
+    // The day number occupies the free column opposite the date column: left
+    // for Persian, right for English. Everything else mirrors with it, so the
+    // whole card follows the language direction instead of only swapping text.
     wchar_t dayBuffer[8]{};
-    swprintf_s(dayBuffer, L"%d", content.jalali.day);
-    const std::wstring dayText = ToPersianDigits(dayBuffer);
+    swprintf_s(dayBuffer, L"%d", english_ ? content.gregorian.day : content.jalali.day);
+    const std::wstring dayText = digits(dayBuffer);
     float dayTextWidth = 0.0F;
     float dayTextHeight = 0.0F;
     {
@@ -480,19 +735,33 @@ bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, con
     }
     const float dayColumnGap = std::max(3.0F, 6.0F * s);
     const float dayColumnWidth = (dayTextWidth > 0.0F ? dayTextWidth : 24.0F * s) + dayColumnGap;
-    const float contentLeft = left + dayColumnWidth;
+    const float contentLeft = rtl ? left + dayColumnWidth : left;
+    const float contentRight = rtl ? right : right - dayColumnWidth;
     const float dateColumnWidth = 90.0F * s;
     const float columnGap = 8.0F * s;
-    const float monthColumnWidth = std::max(1.0F, static_cast<float>(bodyWidth - (padding * 2)) -
-                                                      dayColumnWidth - dateColumnWidth - columnGap);
-    const float dateLeft = right - dateColumnWidth;
-    const float monthRight = dateLeft - columnGap;
-    const float monthLeft = monthRight - monthColumnWidth;
+    const float textAreaWidth = std::max(1.0F, contentRight - contentLeft);
+    const float monthColumnWidth =
+        std::max(1.0F, textAreaWidth - dateColumnWidth - columnGap);
+    float dateLeft = 0.0F;
+    float dateRight = 0.0F;
+    float monthLeft = 0.0F;
+    float monthRight = 0.0F;
+    if (rtl) {
+        dateRight = right;
+        dateLeft = right - dateColumnWidth;
+        monthRight = dateLeft - columnGap;
+        monthLeft = monthRight - monthColumnWidth;
+    } else {
+        dateLeft = left;
+        dateRight = left + dateColumnWidth;
+        monthLeft = dateRight + columnGap;
+        monthRight = monthLeft + monthColumnWidth;
+    }
     const float blockTop = static_cast<float>(bodyTop_ + padding);
     float rowTop = blockTop;
     if (!content.weekday.empty()) {
-        const D2D1_RECT_F weekdayRect =
-            D2D1::RectF(contentLeft, rowTop, right, rowTop + static_cast<float>(headerHeight));
+        const D2D1_RECT_F weekdayRect = D2D1::RectF(
+            contentLeft, rowTop, contentRight, rowTop + static_cast<float>(headerHeight));
         context->DrawText(content.weekday.c_str(), static_cast<UINT32>(content.weekday.size()),
                           weekdayFormat.Get(), weekdayRect,
                           content.holiday ? holidayBrush.Get() : textBrush.Get(),
@@ -502,9 +771,12 @@ bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, con
     if (content.holiday) {
         rowTop += static_cast<float>(holidayGap);
         const D2D1_RECT_F holidayRect =
-            D2D1::RectF(contentLeft, rowTop, right, rowTop + static_cast<float>(holidayHeight));
+            D2D1::RectF(contentLeft, rowTop, contentRight,
+                        rowTop + static_cast<float>(holidayHeight));
         const wchar_t* const kHolidayNote = L"امروز تعطیل است";
-        context->DrawText(kHolidayNote, static_cast<UINT32>(std::size(L"امروز تعطیل است") - 1),
+        const std::wstring holidayNote =
+            english_ ? std::wstring(L"Today is a holiday") : std::wstring(kHolidayNote);
+        context->DrawText(holidayNote.c_str(), static_cast<UINT32>(holidayNote.size()),
                           holidayFormat.Get(), holidayRect, holidayBrush.Get(),
                           D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
         rowTop += static_cast<float>(holidayHeight);
@@ -512,7 +784,7 @@ bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, con
     rowTop += static_cast<float>(headerGap);
     for (const DateRow& row : rows) {
         const D2D1_RECT_F dateRect =
-            D2D1::RectF(dateLeft, rowTop, right, rowTop + static_cast<float>(rowHeight));
+            D2D1::RectF(dateLeft, rowTop, dateRight, rowTop + static_cast<float>(rowHeight));
         const D2D1_RECT_F monthRect =
             D2D1::RectF(monthLeft, rowTop, monthRight, rowTop + static_cast<float>(rowHeight));
         context->DrawText(row.date.c_str(), static_cast<UINT32>(row.date.size()), dateFormat.Get(),
@@ -532,11 +804,6 @@ bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, con
         rowTop += static_cast<float>(noteHeight);
     }
 
-    // The day number lives in the free band on the left. That band runs from
-    // the card's padding to the leftmost glyph of the header and date rows, so
-    // the number is centred in the whitespace that is actually there instead of
-    // hugging the card's edge.
-    float textLeftEdge = right;
     const auto measureWidth = [&](const std::wstring& text, IDWriteTextFormat* format) -> float {
         Microsoft::WRL::ComPtr<IDWriteTextLayout> probe;
         if (SUCCEEDED(dwriteFactory->CreateTextLayout(
@@ -550,35 +817,51 @@ bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, con
         }
         return 0.0F;
     };
+
+    // Measure the edge of the text block that faces the day column. The day
+    // number is then centred in the real whitespace that is left, not in a
+    // guessed fixed column.
+    float textInnerEdge = rtl ? right : left;
     if (!content.weekday.empty()) {
         const float weekdayWidth = measureWidth(content.weekday, weekdayFormat.Get());
         if (weekdayWidth > 0.0F) {
-            textLeftEdge = std::min(textLeftEdge, right - weekdayWidth);
+            textInnerEdge = rtl ? std::min(textInnerEdge, contentRight - weekdayWidth)
+                                : std::max(textInnerEdge, contentLeft + weekdayWidth);
         }
     }
     for (const DateRow& row : rows) {
         const float dateWidth = measureWidth(row.date, dateFormat.Get());
         if (dateWidth > 0.0F) {
-            textLeftEdge = std::min(textLeftEdge, right - dateWidth);
+            textInnerEdge = rtl ? std::min(textInnerEdge, dateRight - dateWidth)
+                                : std::max(textInnerEdge, dateLeft + dateWidth);
         }
         const float monthWidth = measureWidth(row.month, monthFormat.Get());
         if (monthWidth > 0.0F) {
-            textLeftEdge = std::min(textLeftEdge, monthRight - monthWidth);
+            textInnerEdge = rtl ? std::min(textInnerEdge, monthRight - monthWidth)
+                                : std::max(textInnerEdge, monthLeft + monthWidth);
         }
     }
-    textLeftEdge = std::max(textLeftEdge, contentLeft);
-    const float dayBandWidth = std::max(dayTextWidth, textLeftEdge - dayColumnGap - left);
+    float dayBandLeft = left;
+    float dayBandWidth = 0.0F;
+    if (rtl) {
+        textInnerEdge = std::max(textInnerEdge, contentLeft);
+        dayBandWidth = std::max(dayTextWidth, textInnerEdge - dayColumnGap - left);
+    } else {
+        textInnerEdge = std::min(textInnerEdge, contentRight);
+        dayBandWidth = std::max(dayTextWidth, right - (textInnerEdge + dayColumnGap));
+        dayBandLeft = right - dayBandWidth;
+    }
 
     // The day number is the quiet counterweight to the date column: large, low
-    // contrast, and centred both ways in the free band on the left, whatever
-    // the number of digits.
+    // contrast, and centred both ways in the free band, whatever the number of
+    // digits.
     Microsoft::WRL::ComPtr<IDWriteTextLayout> dayLayout;
     if (SUCCEEDED(dwriteFactory->CreateTextLayout(
             dayText.c_str(), static_cast<UINT32>(dayText.size()), dayNumberFormat.Get(),
             dayBandWidth, std::max(dayTextHeight, 1.0F), dayLayout.ReleaseAndGetAddressOf())) &&
         dayLayout != nullptr) {
         const float dayTop = blockTop + std::max(0.0F, (rowTop - blockTop - dayTextHeight) * 0.5F);
-        context->DrawTextLayout(D2D1::Point2F(left, dayTop), dayLayout.Get(),
+        context->DrawTextLayout(D2D1::Point2F(dayBandLeft, dayTop), dayLayout.Get(),
                                 content.holiday ? holidayBrush.Get() : dayNumberBrush.Get(),
                                 D2D1_DRAW_TEXT_OPTIONS_NONE);
     }
@@ -595,10 +878,12 @@ bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, con
             const bool hovered = linkIndex == hoveredLink_;
             ID2D1Brush* const eventBrush =
                 (event.holiday || hovered) ? holidayBrush.Get() : occasionBrush.Get();
-            context->DrawTextLayout(D2D1::Point2F(left, rowTop), event.layout.Get(), eventBrush,
-                                    D2D1_DRAW_TEXT_OPTIONS_NONE);
+            const float eventTextLeft = rtl ? left : left + bulletSpace;
+            context->DrawTextLayout(D2D1::Point2F(eventTextLeft, rowTop), event.layout.Get(),
+                                    eventBrush, D2D1_DRAW_TEXT_OPTIONS_NONE);
             const float bulletRadius = std::max(1.5F, 1.9F * s);
-            const float bulletX = right - bulletRadius - (2.0F * s);
+            const float bulletX = rtl ? right - bulletRadius - (2.0F * s)
+                                      : left + bulletRadius + (2.0F * s);
             context->FillEllipse(
                 D2D1::Ellipse(D2D1::Point2F(bulletX, rowTop + event.firstLineCenter), bulletRadius,
                               bulletRadius),
@@ -623,16 +908,41 @@ bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, con
                       separatorBrush.Get(), 1.0F);
     rowTop += 1.0F;
     rowTop += static_cast<float>(aboutTopGap);
-    const float aboutTextWidth = measureWidth(kAboutRowText, aboutFormat.Get());
-    aboutRect_.right = static_cast<LONG>(right);
-    aboutRect_.left = static_cast<LONG>(right - std::max(1.0F, aboutTextWidth + 2.0F));
-    aboutRect_.top = static_cast<LONG>(rowTop);
-    aboutRect_.bottom = static_cast<LONG>(rowTop + static_cast<float>(aboutHeight));
-    const D2D1_RECT_F aboutTextRect =
-        D2D1::RectF(left, rowTop, right, rowTop + static_cast<float>(aboutHeight));
-    context->DrawText(kAboutRowText, static_cast<UINT32>(std::size(kAboutRowText) - 1),
-                      aboutFormat.Get(), aboutTextRect,
-                      hoveredAbout_ ? holidayBrush.Get() : linkBrush.Get(),
+
+    // The footer holds two controls on one line: the GitHub mark on the
+    // reading-end side and the EN/FA switch on the reading-start side.
+    const float footerTop = rowTop;
+    const float footerBottom = rowTop + static_cast<float>(aboutHeight);
+    const float iconSize = std::max(12.0F, 14.0F * s);
+    const float iconLeft = rtl ? left : right - iconSize;
+    githubRect_.left = static_cast<LONG>(iconLeft);
+    githubRect_.top = static_cast<LONG>(footerTop);
+    githubRect_.right = static_cast<LONG>(iconLeft + iconSize);
+    githubRect_.bottom = static_cast<LONG>(footerBottom);
+    const auto githubGeometry = CreateGithubGeometry(d2dFactory);
+    if (githubGeometry != nullptr) {
+        const float iconScale = iconSize / 16.0F;
+        const float iconTop = footerTop + (static_cast<float>(aboutHeight) - iconSize) * 0.5F;
+        context->SetTransform(D2D1::Matrix3x2F::Scale(iconScale, iconScale) *
+                              D2D1::Matrix3x2F::Translation(iconLeft, iconTop));
+        context->FillGeometry(githubGeometry.Get(),
+                              hoveredGithub_ ? holidayBrush.Get() : linkBrush.Get());
+        context->SetTransform(D2D1::Matrix3x2F::Identity());
+    }
+
+    const float languageWidth = measureWidth(kLanguageToggleText, aboutFormat.Get());
+    if (rtl) {
+        langRect_.right = static_cast<LONG>(right);
+        langRect_.left = static_cast<LONG>(right - std::max(1.0F, languageWidth + 2.0F));
+    } else {
+        langRect_.left = static_cast<LONG>(left);
+        langRect_.right = static_cast<LONG>(left + std::max(1.0F, languageWidth + 2.0F));
+    }
+    langRect_.top = static_cast<LONG>(footerTop);
+    langRect_.bottom = static_cast<LONG>(footerBottom);
+    context->DrawText(kLanguageToggleText, static_cast<UINT32>(std::size(kLanguageToggleText) - 1),
+                      aboutFormat.Get(), D2D1::RectF(left, footerTop, right, footerBottom),
+                      hoveredLang_ ? holidayBrush.Get() : linkBrush.Get(),
                       D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
 
     if (hoveredLink_ >= static_cast<int>(links_.size())) {
@@ -646,6 +956,80 @@ bool TooltipWindow::Render(const PopoverContent& content, const RECT& clock, con
     return surface_.Present();
 }
 
+void TooltipWindow::SetTheme(const ThemeSettings& theme) {
+    theme_ = theme;
+    Refresh();
+}
+
+void TooltipWindow::SetEnglish(bool enabled) {
+    if (english_ == enabled && pendingEnglish_ == enabled) {
+        return;
+    }
+    if (languageTransition_ && english_ == enabled) {
+        // The user changed their mind before the midpoint: the old language is
+        // still the one on screen, so cancel the fade instead of flashing the
+        // card back to full opacity halfway through it.
+        pendingEnglish_ = enabled;
+        languageTransition_ = false;
+        StopAnimationTimer();
+        motion_.ApplyFrame(255, 0);
+        return;
+    }
+    pendingEnglish_ = enabled;
+    if (!motion_.IsVisible() || motion_.phase() != CardMotion::Phase::Shown) {
+        // Nothing is on screen to animate, or an entrance/exit is already
+        // running: switch immediately so the next frame is already correct.
+        english_ = enabled;
+        languageTransition_ = false;
+        if (motion_.IsVisible()) {
+            Refresh();
+        }
+        return;
+    }
+    BeginLanguageTransition();
+}
+
+void TooltipWindow::BeginLanguageTransition() {
+    languageTransition_ = true;
+    languageSwitched_ = false;
+    languageTransitionStart_ = GetTickCount64();
+    StartAnimationTimer();
+}
+
+void TooltipWindow::AnimateLanguageTransition() {
+    // A short fade-out, swap, fade-in. The card keeps its screen position and
+    // size until the midpoint, so the change reads as one smooth repaint rather
+    // than a jump between two layouts.
+    constexpr double kFadeOutMs = 80.0;
+    constexpr double kFadeInMs = 140.0;
+    constexpr double kTotalMs = kFadeOutMs + kFadeInMs;
+    const double elapsed = static_cast<double>(GetTickCount64() - languageTransitionStart_);
+
+    if (!languageSwitched_ && elapsed >= kFadeOutMs) {
+        english_ = pendingEnglish_;
+        languageSwitched_ = true;
+        Render(lastContent_, lastClock_, lastMonitor_, lastDpi_);
+    }
+
+    int alpha = 255;
+    if (elapsed < kFadeOutMs) {
+        const double t = std::clamp(elapsed / kFadeOutMs, 0.0, 1.0);
+        const double eased = 1.0 - std::pow(1.0 - t, 2.0);
+        alpha = static_cast<int>(std::lround(255.0 * (1.0 - eased)));
+    } else {
+        const double t = std::clamp((elapsed - kFadeOutMs) / kFadeInMs, 0.0, 1.0);
+        const double eased = 1.0 - std::pow(1.0 - t, 3.0);
+        alpha = static_cast<int>(std::lround(255.0 * eased));
+    }
+
+    if (elapsed >= kTotalMs) {
+        alpha = 255;
+        languageTransition_ = false;
+        StopAnimationTimer();
+    }
+    motion_.ApplyFrame(alpha, 0);
+}
+
 void TooltipWindow::Refresh() {
     if (window_ == nullptr || !motion_.IsVisible()) {
         return;
@@ -655,7 +1039,9 @@ void TooltipWindow::Refresh() {
     }
     SetWindowPos(window_, HWND_TOPMOST, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-    motion_.ApplyFrame(motion_.alpha(), 0);
+    if (!languageTransition_) {
+        motion_.ApplyFrame(motion_.alpha(), 0);
+    }
 }
 
 int TooltipWindow::HitTestLink(POINT screenPoint) const {
@@ -677,25 +1063,33 @@ int TooltipWindow::HitTestLink(POINT screenPoint) const {
 void TooltipWindow::HandleMouseMove(POINT screenPoint) {
     const int hit = HitTestLink(screenPoint);
     POINT point = screenPoint;
-    const bool overAbout = window_ != nullptr && ScreenToClient(window_, &point) != FALSE &&
-                           PtInRect(&aboutRect_, point) != FALSE;
-    if (hit != hoveredLink_ || overAbout != hoveredAbout_) {
+    const bool overControl = window_ != nullptr && ScreenToClient(window_, &point) != FALSE;
+    const bool overGithub = overControl && PtInRect(&githubRect_, point) != FALSE;
+    const bool overLang = overControl && PtInRect(&langRect_, point) != FALSE;
+    if (hit != hoveredLink_ || overGithub != hoveredGithub_ || overLang != hoveredLang_) {
         hoveredLink_ = hit;
-        hoveredAbout_ = overAbout;
+        hoveredGithub_ = overGithub;
+        hoveredLang_ = overLang;
         Refresh();
     }
 
-    SetCursor(LoadCursorW(nullptr, (hit >= 0 || overAbout) ? IDC_HAND : IDC_ARROW));
+    SetCursor(LoadCursorW(nullptr, (hit >= 0 || overGithub || overLang) ? IDC_HAND : IDC_ARROW));
 }
 
 void TooltipWindow::HandleClick(POINT screenPoint) {
     if (window_ != nullptr) {
         POINT point = screenPoint;
-        if (ScreenToClient(window_, &point) != FALSE && PtInRect(&aboutRect_, point) != FALSE) {
-            if (aboutHandler_) {
-                aboutHandler_();
+        if (ScreenToClient(window_, &point) != FALSE) {
+            if (PtInRect(&githubRect_, point) != FALSE) {
+                ShellExecuteW(nullptr, L"open", kGithubUrl, nullptr, nullptr, SW_SHOWNORMAL);
+                return;
             }
-            return;
+            if (PtInRect(&langRect_, point) != FALSE) {
+                if (languageHandler_) {
+                    languageHandler_();
+                }
+                return;
+            }
         }
     }
     const int hit = HitTestLink(screenPoint);
@@ -771,9 +1165,10 @@ LRESULT TooltipWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, L
         case WM_RBUTTONUP:
             return 0;
         case WM_MOUSELEAVE:
-            if (hoveredLink_ >= 0 || hoveredAbout_) {
+            if (hoveredLink_ >= 0 || hoveredGithub_ || hoveredLang_) {
                 hoveredLink_ = -1;
-                hoveredAbout_ = false;
+                hoveredGithub_ = false;
+                hoveredLang_ = false;
                 Refresh();
             }
             return 0;
@@ -808,7 +1203,10 @@ bool TooltipWindow::Show(const PopoverContent& content, const RECT& clock, const
     lastMonitor_ = monitor;
     lastDpi_ = dpi;
     hoveredLink_ = -1;
-    hoveredAbout_ = false;
+    hoveredGithub_ = false;
+    hoveredLang_ = false;
+    languageTransition_ = false;
+    english_ = pendingEnglish_;
     if (!Render(content, clock, monitor, dpi)) {
         return false;
     }
@@ -838,7 +1236,9 @@ bool TooltipWindow::Update(const PopoverContent& content, const RECT& clock, con
     }
     SetWindowPos(window_, HWND_TOPMOST, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-    motion_.ApplyFrame(motion_.alpha(), 0);
+    if (!languageTransition_) {
+        motion_.ApplyFrame(motion_.alpha(), 0);
+    }
     if (IsWindowVisible(window_) == 0) {
         ShowWindow(window_, SW_SHOWNOACTIVATE);
     }
@@ -849,16 +1249,20 @@ void TooltipWindow::Hide() {
     if (!motion_.IsVisible() || motion_.phase() == CardMotion::Phase::Hiding) {
         return;
     }
+    languageTransition_ = false;
     hoveredLink_ = -1;
-    hoveredAbout_ = false;
+    hoveredGithub_ = false;
+    hoveredLang_ = false;
     motion_.BeginHide(motion_.alpha(), slideDistance_, above_ ? 1 : -1);
     StartAnimationTimer();
 }
 
 void TooltipWindow::HideNow() {
     StopAnimationTimer();
+    languageTransition_ = false;
     hoveredLink_ = -1;
-    hoveredAbout_ = false;
+    hoveredGithub_ = false;
+    hoveredLang_ = false;
     motion_.HideNow();
     if (window_ != nullptr) {
         ShowWindow(window_, SW_HIDE);
@@ -874,6 +1278,10 @@ void TooltipWindow::EnsureTopMost() {
 }
 
 void TooltipWindow::Animate() {
+    if (languageTransition_) {
+        AnimateLanguageTransition();
+        return;
+    }
     if (!motion_.IsAnimating()) {
         StopAnimationTimer();
         return;

@@ -60,8 +60,8 @@ int WINAPI wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE previousInstance
             initialized = true;
             result = app.Run();
         } else {
-            MessageBoxW(nullptr, L"راه‌اندازی سه‌گاه ممکن نشد.",
-                        L"سه‌گاه", MB_OK | MB_ICONERROR);
+            MessageBoxW(nullptr, L"Umi Calendar could not start.",
+                        L"Umi Calendar", MB_OK | MB_ICONERROR);
         }
     }
 

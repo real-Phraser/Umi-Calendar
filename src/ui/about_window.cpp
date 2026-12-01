@@ -27,14 +27,14 @@ constexpr wchar_t kTimeIrUrl[] = L"https://www.time.ir";
 constexpr wchar_t kAuthorName[] = L"سیدایوب کوکبی";
 constexpr wchar_t kAuthorUrl[] = L"https://x.com/ayub_kokabi";
 
-constexpr wchar_t kTitle[] = L"درباره سه‌گاه";
+constexpr wchar_t kTitle[] = L"About Umi Calendar";
 constexpr wchar_t kSubtitle[] =
     L"تاریخ خورشیدی، قمری، میلادی به همراه مناسبت‌ها و "
     L"تعطیلات";
 constexpr wchar_t kThanksHeading[] = L"با سپاس از:";
 constexpr wchar_t kThanksFont[] = L"زنده یاد صابر راستی کردار برای فونت زیبای وزیرمتن";
 constexpr wchar_t kThanksCalendar[] = L"سایت time.ir برای ارائه خدمات تقویم و زمان";
-constexpr wchar_t kSupportTitle[] = L"حمایت از سه‌گاه";
+constexpr wchar_t kSupportTitle[] = L"Support Umi Calendar";
 constexpr wchar_t kSupportBody[] =
     L"اگر مایل بودید می‌توانید از این پروژه "
     L"با شماره کارت زیر حمایت کنید:";
@@ -95,6 +95,7 @@ void AboutWindow::Destroy() {
         classRegistered_ = false;
     }
     device_ = nullptr;
+    previousForeground_ = nullptr;
     hovered_ = Target::None;
     copied_ = false;
 }
@@ -243,11 +244,27 @@ bool AboutWindow::Render() {
         static_cast<float>(bodyLeft_ + bodyWidth_), static_cast<float>(bodyTop_ + bodyHeight_));
     const D2D1_ROUNDED_RECT bodyShape = D2D1::RoundedRect(bodyRect, radius_, radius_);
 
-    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> const bodyBrush =
-        CreateCardBrush(context, bodyRect);
-    if (bodyBrush == nullptr) {
-        context->EndDraw();
-        return false;
+    const ThemePalette palette = MakeThemePalette(theme_);
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> bodyGradient;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> bodySolid;
+    if (theme_.glass) {
+        if (FAILED(context->CreateSolidColorBrush(palette.glassTint,
+                                                  bodySolid.ReleaseAndGetAddressOf()))) {
+            context->EndDraw();
+            return false;
+        }
+    } else if (theme_.dark) {
+        if (FAILED(context->CreateSolidColorBrush(palette.darkBody,
+                                                  bodySolid.ReleaseAndGetAddressOf()))) {
+            context->EndDraw();
+            return false;
+        }
+    } else {
+        bodyGradient = CreateCardBrush(context, bodyRect);
+        if (bodyGradient == nullptr) {
+            context->EndDraw();
+            return false;
+        }
     }
 
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> borderBrush;
@@ -260,31 +277,50 @@ bool AboutWindow::Render() {
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> chipBorderBrush;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> heartBrush;
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> checkBrush;
-    if (FAILED(context->CreateSolidColorBrush(Color(221, 211, 196),
+    if (FAILED(context->CreateSolidColorBrush(palette.border,
                                               borderBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(37, 33, 28),
+        FAILED(context->CreateSolidColorBrush(palette.text,
                                               textBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(122, 110, 93),
+        FAILED(context->CreateSolidColorBrush(palette.muted,
                                               mutedBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(150, 94, 42),
+        FAILED(context->CreateSolidColorBrush(palette.link,
                                               linkBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(190, 43, 43),
+        FAILED(context->CreateSolidColorBrush(palette.holiday,
                                               linkHoverBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(231, 223, 211),
+        FAILED(context->CreateSolidColorBrush(palette.separator,
                                               separatorBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(255, 252, 246),
+        FAILED(context->CreateSolidColorBrush(palette.chip,
                                               chipBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(236, 227, 213),
+        FAILED(context->CreateSolidColorBrush(palette.chipBorder,
                                               chipBorderBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(190, 43, 43),
+        FAILED(context->CreateSolidColorBrush(palette.holiday,
                                               heartBrush.ReleaseAndGetAddressOf())) ||
-        FAILED(context->CreateSolidColorBrush(Color(45, 120, 78),
+        FAILED(context->CreateSolidColorBrush(palette.check,
                                               checkBrush.ReleaseAndGetAddressOf()))) {
         context->EndDraw();
         return false;
     }
 
-    context->FillRoundedRectangle(bodyShape, bodyBrush.Get());
+    context->FillRoundedRectangle(
+        bodyShape, theme_.glass || theme_.dark ? static_cast<ID2D1Brush*>(bodySolid.Get())
+                                              : bodyGradient.Get());
+    if (theme_.glass) {
+        const D2D1_GRADIENT_STOP sheenStops[2] = {
+            {0.0F, palette.glassSheen},
+            {0.55F, Color(255, 255, 255, 0.0F)},
+        };
+        Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> sheenStopsCollection;
+        Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> sheenBrush;
+        if (SUCCEEDED(context->CreateGradientStopCollection(
+                sheenStops, 2, D2D1_GAMMA_1_0, D2D1_EXTEND_MODE_CLAMP,
+                sheenStopsCollection.ReleaseAndGetAddressOf())) &&
+            SUCCEEDED(context->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties(D2D1::Point2F(bodyRect.left, bodyRect.top),
+                                                    D2D1::Point2F(bodyRect.left, bodyRect.bottom)),
+                sheenStopsCollection.Get(), sheenBrush.ReleaseAndGetAddressOf()))) {
+            context->FillRoundedRectangle(bodyShape, sheenBrush.Get());
+        }
+    }
     context->DrawRoundedRectangle(bodyShape, borderBrush.Get(), 1.0F);
 
     const float left = static_cast<float>(bodyLeft_ + padding);
@@ -352,7 +388,7 @@ bool AboutWindow::Render() {
     const float chipRight = right - cardPad;
     const D2D1_ROUNDED_RECT chipShape = D2D1::RoundedRect(
         D2D1::RectF(chipLeft, cardY, chipRight, cardY + chipHeight), 9.0F * s, 9.0F * s);
-    context->FillRoundedRectangle(chipShape, bodyBrush.Get());
+    context->FillRoundedRectangle(chipShape, chipBrush.Get());
     context->DrawRoundedRectangle(chipShape, chipBorderBrush.Get(), 1.0F);
 
     // The number reads left to right in Persian digits and the soft copy button
@@ -396,7 +432,7 @@ bool AboutWindow::Render() {
                         copyCenter.x + icon, copyCenter.y + icon),
             2.0F * s, 2.0F * s);
         context->DrawRoundedRectangle(back, iconBrush, 1.4F * s);
-        context->FillRoundedRectangle(front, bodyBrush.Get());
+        context->FillRoundedRectangle(front, chipBrush.Get());
         context->DrawRoundedRectangle(front, iconBrush, 1.4F * s);
     }
 
@@ -573,7 +609,8 @@ LRESULT AboutWindow::HandleMessage(HWND window, UINT message, WPARAM wParam, LPA
             return MA_ACTIVATE;
         case WM_ACTIVATE:
             if (LOWORD(wParam) == WA_INACTIVE) {
-                Hide();
+                // Another window is taking over: never pull the focus back.
+                Hide(false);
             }
             return 0;
         case WM_MOUSEMOVE: {
@@ -652,6 +689,7 @@ bool AboutWindow::Show(HWND owner, const RECT& anchor, const RECT& monitor, UINT
         return false;
     }
 
+    previousForeground_ = GetForegroundWindow();
     motion_.BeginShow(slideDistance_, 1, 170.0);
     SetWindowPos(window_, HWND_TOPMOST, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
@@ -661,18 +699,34 @@ bool AboutWindow::Show(HWND owner, const RECT& anchor, const RECT& monitor, UINT
     return true;
 }
 
-void AboutWindow::Hide() {
+void AboutWindow::Hide(bool restoreFocus) {
     if (!motion_.IsVisible()) {
         return;
     }
+    const bool restoreForeground = restoreFocus && window_ != nullptr &&
+                                   previousForeground_ != nullptr &&
+                                   GetForegroundWindow() == window_ &&
+                                   IsWindow(previousForeground_) != 0;
     KillTimer(window_, kCopyTimerId);
     StopAnimationTimer();
     motion_.HideNow();
     if (window_ != nullptr) {
         ShowWindow(window_, SW_HIDE);
     }
+    if (restoreForeground) {
+        SetForegroundWindow(previousForeground_);
+    }
+    previousForeground_ = nullptr;
     hovered_ = Target::None;
     copied_ = false;
+}
+
+void AboutWindow::SetTheme(const ThemeSettings& theme) {
+    theme_ = theme;
+    if (motion_.IsVisible()) {
+        Render();
+        motion_.ApplyFrame(motion_.alpha(), 0);
+    }
 }
 
 void AboutWindow::EnsureTopMost() {

@@ -36,4 +36,8 @@ PopoverContent MakeLocalPopoverContent();
 // missing or stale, the local fallback is returned unchanged.
 PopoverContent MakePopoverContent(const CalendarSnapshot& snapshot);
 
+// Replaces the weekday and month names with English ones when english is set.
+// The dates themselves are unchanged; only the labels differ.
+void ApplyLanguage(PopoverContent& content, bool english);
+
 }  // namespace segah

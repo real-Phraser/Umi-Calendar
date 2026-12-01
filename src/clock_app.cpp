@@ -14,12 +14,12 @@
 namespace segah {
 namespace {
 
-constexpr wchar_t kMessageWindowClass[] = L"SegahMessageWindow";
+constexpr wchar_t kMessageWindowClass[] = L"UmiCalendarMessageWindow";
 
 // Run-at-logon entry that the tray menu toggles. It lives in the current user's
 // own Run key, so it never needs elevation and is easy to remove again.
 constexpr wchar_t kRunKeyPath[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-constexpr wchar_t kRunValueName[] = L"Segah";
+constexpr wchar_t kRunValueName[] = L"UmiCalendar";
 
 std::wstring QuotedExecutablePath() {
     wchar_t buffer[MAX_PATH * 2]{};
@@ -108,6 +108,68 @@ void RememberStartAtLogon(bool enabled) {
     RegCloseKey(key);
 }
 
+constexpr wchar_t kDarkThemeValue[] = L"DarkTheme";
+
+bool DarkThemePreferred() {
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kSettingsKeyPath, 0, KEY_QUERY_VALUE, &key) !=
+        ERROR_SUCCESS) {
+        return true;
+    }
+    DWORD value = 1;
+    DWORD bytes = sizeof(value);
+    DWORD type = 0;
+    const LONG status = RegQueryValueExW(key, kDarkThemeValue, nullptr, &type,
+                                         reinterpret_cast<BYTE*>(&value), &bytes);
+    RegCloseKey(key);
+    return status != ERROR_SUCCESS || type != REG_DWORD || bytes != sizeof(value) || value != 0;
+}
+
+void RememberDarkTheme(bool enabled) {
+    HKEY key = nullptr;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, kSettingsKeyPath, 0, nullptr, 0, KEY_SET_VALUE, nullptr,
+                        &key, nullptr) != ERROR_SUCCESS) {
+        return;
+    }
+    const DWORD value = enabled ? 1 : 0;
+    RegSetValueExW(key, kDarkThemeValue, 0, REG_DWORD, reinterpret_cast<const BYTE*>(&value),
+                   sizeof(value));
+    RegCloseKey(key);
+}
+
+constexpr wchar_t kGlassThemeValue[] = L"GlassTheme";
+constexpr wchar_t kEnglishValue[] = L"EnglishLanguage";
+constexpr wchar_t kSuppressNativeClockValue[] = L"SuppressNativeClock";
+
+bool ReadFlag(const wchar_t* name, bool fallback) {
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kSettingsKeyPath, 0, KEY_QUERY_VALUE, &key) !=
+        ERROR_SUCCESS) {
+        return fallback;
+    }
+    DWORD value = 0;
+    DWORD bytes = sizeof(value);
+    DWORD type = 0;
+    const LONG status =
+        RegQueryValueExW(key, name, nullptr, &type, reinterpret_cast<BYTE*>(&value), &bytes);
+    RegCloseKey(key);
+    if (status != ERROR_SUCCESS || type != REG_DWORD || bytes != sizeof(value)) {
+        return fallback;
+    }
+    return value != 0;
+}
+
+void WriteFlag(const wchar_t* name, bool enabled) {
+    HKEY key = nullptr;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, kSettingsKeyPath, 0, nullptr, 0, KEY_SET_VALUE, nullptr,
+                        &key, nullptr) != ERROR_SUCCESS) {
+        return;
+    }
+    const DWORD value = enabled ? 1 : 0;
+    RegSetValueExW(key, name, 0, REG_DWORD, reinterpret_cast<const BYTE*>(&value), sizeof(value));
+    RegCloseKey(key);
+}
+
 bool SameOccasions(const std::vector<Occasion>& a, const std::vector<Occasion>& b) {
     if (a.size() != b.size()) {
         return false;
@@ -157,56 +219,24 @@ bool IsNativeTooltipClass(const wchar_t* className) {
                        [&](const wchar_t* candidate) { return wcscmp(className, candidate) == 0; });
 }
 
-struct TooltipEnumContext {
-    RECT zone{};
-    RECT clock{};
-};
-
-BOOL CALLBACK HideNativeTooltipProc(HWND window, LPARAM lParam) {
-    auto const* context = reinterpret_cast<TooltipEnumContext*>(lParam);
-    if (context == nullptr || (IsWindowVisible(window) == 0)) {
-        return TRUE;
-    }
-    DWORD processId = 0;
-    GetWindowThreadProcessId(window, &processId);
-    if (processId == GetCurrentProcessId()) {
-        return TRUE;
-    }
-    wchar_t className[64]{};
-    if (GetClassNameW(window, className, static_cast<int>(std::size(className))) == 0) {
-        return TRUE;
-    }
-    if (!IsNativeTooltipClass(className)) {
-        return TRUE;
-    }
-    RECT rect{};
-    if (GetWindowRect(window, &rect) == 0) {
-        return TRUE;
-    }
-    const int width = rect.right - rect.left;
-    const int height = rect.bottom - rect.top;
-    if (width <= 0 || height <= 0 || width > 480 || height > 200) {
-        return TRUE;
-    }
-    // Never hide a window that substantially covers the clock button itself;
-    // that window is the clock host, not its transient tooltip.
-    RECT overlap{};
-    if (IntersectRect(&overlap, &rect, &context->clock) != 0) {
-        const long long overlapArea =
-            static_cast<long long>(overlap.right - overlap.left) * (overlap.bottom - overlap.top);
-        const long long clockArea =
-            static_cast<long long>(context->clock.right - context->clock.left) *
-            (context->clock.bottom - context->clock.top);
-        if (clockArea > 0 && overlapArea * 4 >= clockArea) {
-            return TRUE;
-        }
-    }
-    RECT intersection{};
-    if (IntersectRect(&intersection, &rect, &context->zone) != 0) {
-        ShowWindow(window, SW_HIDE);
-    }
-    return TRUE;
+// The window classes the modern shell uses for its taskbar flyouts. Only these
+// are ever hidden by the fallback sweep, so ordinary tooltips and unrelated
+// DirectUI surfaces are left alone.
+bool IsNativeFlyoutClass(const wchar_t* className) {
+    static const wchar_t* const kFlyoutClasses[] = {
+        L"XamlExplorerHostIslandWindow",
+        L"Xaml_WindowedPopupClass",
+        L"Windows.UI.Core.CoreWindow",
+        L"Microsoft.UI.Content.DesktopChildSiteBridge",
+        L"Windows.UI.Composition.DesktopWindowContentBridge",
+    };
+    return std::any_of(std::begin(kFlyoutClasses), std::end(kFlyoutClasses),
+                       [&](const wchar_t* candidate) { return wcscmp(className, candidate) == 0; });
 }
+
+struct FlyoutEnumContext {
+    ClockApp* owner = nullptr;
+};
 
 }  // namespace
 
@@ -242,10 +272,26 @@ bool ClockApp::Initialize() {
     if (!tooltip_.Create(graphics_, instance_)) {
         return false;
     }
-    tooltip_.SetAboutHandler([this] { ShowAbout(); });
+    darkTheme_ = DarkThemePreferred();
+    glassTheme_ = ReadFlag(kGlassThemeValue, false);
+    englishLanguage_ = ReadFlag(kEnglishValue, false);
+    suppressNativeClock_ = ReadFlag(kSuppressNativeClockValue, false);
+    tooltip_.SetTheme(CurrentTheme());
+    tooltip_.SetEnglish(englishLanguage_);
+    tooltip_.SetLanguageHandler([this] {
+        englishLanguage_ = !englishLanguage_;
+        WriteFlag(kEnglishValue, englishLanguage_);
+        tooltip_.SetEnglish(englishLanguage_);
+        trayPanel_.SetState(CurrentTrayPanelState());
+    });
     if (!about_.Create(graphics_, instance_)) {
         return false;
     }
+    about_.SetTheme(CurrentTheme());
+    if (!trayPanel_.Create(graphics_, instance_)) {
+        return false;
+    }
+    trayPanel_.SetCommandHandler([this](UINT command) { HandleTrayCommand(command); });
 
     // The tray toggle starts out checked, so a fresh copy registers itself for
     // logon; an earlier "off" choice is respected and never re-enabled here.
@@ -282,7 +328,7 @@ bool ClockApp::CreateMessageWindow() {
 
     // A 1x1 window gives the tray menu a real foreground owner. It is moved
     // completely off screen and is never shown to the user.
-    window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_LAYERED, kMessageWindowClass, L"Segah",
+    window_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_LAYERED, kMessageWindowClass, L"Umi Calendar",
                               WS_POPUP, -32000, -32000, 1, 1, nullptr, nullptr, instance_, this);
     if (window_ == nullptr) {
         return false;
@@ -322,6 +368,7 @@ void ClockApp::Shutdown() {
 
     tooltip_.Destroy();
     about_.Destroy();
+    trayPanel_.Destroy();
     graphics_.Shutdown();
     calendar_.Stop();
     locator_.Stop();
@@ -350,16 +397,7 @@ LRESULT ClockApp::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM
             OnTrayEvent(lParam);
             return 0;
         case WM_COMMAND:
-            switch (LOWORD(wParam)) {
-                case kTrayAboutCommand:
-                    ShowAbout();
-                    break;
-                case kTrayExitCommand:
-                    Shutdown();
-                    break;
-                default:
-                    break;
-            }
+            HandleTrayCommand(LOWORD(wParam));
             return 0;
         case WM_CLOSE:
             Shutdown();
@@ -425,9 +463,14 @@ void ClockApp::OnPoll() {
         lastTopMostTick_ = now;
         tooltip_.EnsureTopMost();
         about_.EnsureTopMost();
+        trayPanel_.EnsureTopMost();
     }
 
-    placements_ = locator_.Placements();
+    {
+        const auto found = locator_.Placements();
+        std::lock_guard<std::mutex> lock(placementsMutex_);
+        placements_ = found;
+    }
 
     POINT cursor{};
     const bool haveCursor = GetCursorPos(&cursor) != FALSE;
@@ -471,6 +514,12 @@ void ClockApp::OnPoll() {
     }
 
     RefreshPopoverContent(calendar_.Snapshot());
+
+    // The tray panel owns the screen while it is open: the popover stays away
+    // until it closes, so the two cards never compete for the same corner.
+    if (trayPanel_.IsVisible()) {
+        return;
+    }
 
     // While the About card is up it owns the screen: the calendar popover goes
     // away at once, without its closing animation, and stays away until the user
@@ -536,7 +585,9 @@ void ClockApp::OnPoll() {
     // A click on the clock belongs to Windows: it opens the calendar flyout.
     // Do not immediately cover that flyout with our own popover. Wait until
     // the pointer actually leaves the clock before offering the popover again.
-    if (overClock) {
+    // When the replacement is active the low-level hook has already swallowed
+    // the click, so there is no native flyout to avoid and the card may open.
+    if (overClock && !NativeSuppressionActive()) {
         if (GetAsyncKeyState(VK_LBUTTON) < 0 || GetAsyncKeyState(VK_RBUTTON) < 0 ||
             GetAsyncKeyState(VK_MBUTTON) < 0) {
             clickSuppressed_ = true;
@@ -549,19 +600,28 @@ void ClockApp::OnPoll() {
         }
     }
 
-    SuppressNativeClockTooltip(placement_);
+    // The fallback sweep only runs while the replacement is on, the pointer is
+    // actually near the clock or the card, and a little time has passed since
+    // the last sweep. It never runs on every poll tick.
+    if (NativeSuppressionActive() && (overClock || tooltip_.IsVisible()) &&
+        now - lastNativeSweepTick_ >= kNativeSweepIntervalMs) {
+        lastNativeSweepTick_ = now;
+        SuppressNativeClockTooltip();
+    }
     if (!TaskbarIsUnderClock(placement_)) {
         ResetHover();
         return;
     }
 
-    if (hoverSinceTick_ == 0) {
-        hoverSinceTick_ = now;
+    ULONGLONG hoverSince = hoverSinceTick_.load(std::memory_order_relaxed);
+    if (hoverSince == 0) {
+        hoverSinceTick_.store(now, std::memory_order_relaxed);
+        hoverSince = now;
     }
 
     // A click on the date belongs to Windows, so a pointer that is only passing
     // over it should not open the card. Require a short steady hover first.
-    if (!tooltip_.IsVisible() && now - hoverSinceTick_ < kPopoverHoverDelayMs) {
+    if (!tooltip_.IsVisible() && now - hoverSince < kPopoverHoverDelayMs) {
         return;
     }
 
@@ -570,28 +630,25 @@ void ClockApp::OnPoll() {
     // card would visibly grow by a row (the Hijri date). A short wait keeps
     // the card stable; if the request takes longer, show the fallback anyway.
     if (!tooltip_.IsVisible() && !content.fromApi && calendar_.IsPending() &&
-        now - hoverSinceTick_ < kPopoverDataWaitMs) {
+        now - hoverSince < kPopoverDataWaitMs) {
         return;
     }
 
-    if (!hovering_) {
-        hovering_ = true;
-        if (!tooltip_.IsVisible() &&
-            tooltip_.Show(content, placement_.clock, placement_.monitor, placement_.dpi)) {
-            shownContent_ = content;
-            hasShownContent_ = true;
-        }
-        return;
-    }
-
+    // The card is only considered open once Show() actually succeeded, so a
+    // failed surface or render never leaves hovering_ stuck true and the next
+    // poll keeps retrying the entrance instead of assuming it is on screen.
     if (!tooltip_.IsVisible()) {
         if (tooltip_.Show(content, placement_.clock, placement_.monitor, placement_.dpi)) {
+            hovering_ = true;
             shownContent_ = content;
             hasShownContent_ = true;
+        } else {
+            hovering_ = false;
         }
         return;
     }
 
+    hovering_ = true;
     if (hasShownContent_ && !SameContent(shownContent_, content) &&
         tooltip_.Update(content, placement_.clock, placement_.monitor, placement_.dpi)) {
         shownContent_ = content;
@@ -616,32 +673,149 @@ void ClockApp::RefreshPopoverContent(const CalendarSnapshot& snapshot) {
     contentDayValid_ = true;
 }
 
-void ClockApp::SuppressNativeClockTooltip(const ClockPlacement& placement) {
-    TooltipEnumContext context;
-    context.zone = placement.clock;
-    context.clock = placement.clock;
-    context.zone.left -= 24;
-    context.zone.right += 24;
-    context.zone.top -= 120;
-    context.zone.bottom += 6;
-    EnumWindows(HideNativeTooltipProc, reinterpret_cast<LPARAM>(&context));
+bool ClockApp::NativeSuppressionActive() const {
+    // The replacement is opt-in and only exists while the app is running, so
+    // Windows keeps its own clock untouched unless the user turned this on.
+    return suppressNativeClock_ && !shuttingDown_;
+}
+
+RECT ClockApp::PlacementBounds(const ClockPlacement& placement) {
+    // The shell flyout opens above the clock and is much wider and taller than
+    // the clock button, so the sweep watches a generous band above it. The band
+    // is scaled with the taskbar's DPI: a 100% monitor and a 200% monitor need
+    // very different heights for the same flyout.
+    const int dpi = placement.dpi != 0 ? static_cast<int>(placement.dpi) : 96;
+    const int horizontal = std::max(32, MulDiv(40, dpi, 96));
+    const int vertical = std::max(260, MulDiv(460, dpi, 96));
+    RECT bounds = placement.clock;
+    bounds.left -= horizontal;
+    bounds.right += horizontal;
+    bounds.top -= vertical;
+    bounds.bottom += MulDiv(8, dpi, 96);
+    return bounds;
+}
+
+bool ClockApp::ShouldSuppressNativeFlyout(HWND window) const {
+    if (!NativeSuppressionActive() || window == nullptr || IsWindowVisible(window) == 0) {
+        return false;
+    }
+    DWORD processId = 0;
+    GetWindowThreadProcessId(window, &processId);
+    if (processId == GetCurrentProcessId()) {
+        return false;
+    }
+    wchar_t className[64]{};
+    if (GetClassNameW(window, className, static_cast<int>(std::size(className))) == 0) {
+        return false;
+    }
+    // The calendar flyout is one of the XAML hosts; the little hover tooltip is
+    // a plain tooltips_class32 window. Both are replaced while the switch is on,
+    // but each has its own size envelope so unrelated popups survive.
+    const bool flyoutClass = IsNativeFlyoutClass(className);
+    const bool tooltipClass = wcscmp(className, L"tooltips_class32") == 0;
+    if (!flyoutClass && !tooltipClass) {
+        return false;
+    }
+    RECT rect{};
+    if (GetWindowRect(window, &rect) == 0) {
+        return false;
+    }
+    const int width = rect.right - rect.left;
+    const int height = rect.bottom - rect.top;
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+    const ClockPlacement& placement = PreferredPlacement();
+    if (!placement.valid) {
+        return false;
+    }
+    const int dpi = placement.dpi != 0 ? static_cast<int>(placement.dpi) : 96;
+    // The calendar flyout is a large panel; a tiny XAML popup is something else.
+    if (flyoutClass && (width < 140 || height < 100)) {
+        return false;
+    }
+    // A tooltip is small; anything bigger is not the clock's own hint.
+    if (tooltipClass && (width > MulDiv(480, dpi, 96) || height > MulDiv(200, dpi, 96))) {
+        return false;
+    }
+    RECT overlap{};
+    return IntersectRect(&overlap, &rect, &PlacementBounds(placement)) != 0;
+}
+
+BOOL CALLBACK ClockApp::HideNativeFlyoutProc(HWND window, LPARAM lParam) {
+    auto const* context = reinterpret_cast<FlyoutEnumContext*>(lParam);
+    if (context == nullptr || context->owner == nullptr) {
+        return TRUE;
+    }
+    if (context->owner->ShouldSuppressNativeFlyout(window)) {
+        ShowWindow(window, SW_HIDE);
+    }
+    return TRUE;
+}
+
+void ClockApp::SuppressNativeClockTooltip() {
+    if (!NativeSuppressionActive()) {
+        return;
+    }
+    FlyoutEnumContext context;
+    context.owner = this;
+    EnumWindows(HideNativeFlyoutProc, reinterpret_cast<LPARAM>(&context));
 }
 
 void ClockApp::ResetHover() {
-    hoverSinceTick_ = 0;
+    hoverSinceTick_.store(0, std::memory_order_relaxed);
     hovering_ = false;
     hasShownContent_ = false;
     tooltip_.Hide();
 }
 
+bool ClockApp::HandleClockClick(POINT screenPoint) {
+    if (!NativeSuppressionActive()) {
+        return false;
+    }
+    // Look at the live placement list rather than the cached one, so a click
+    // that lands right after a taskbar rebuild is still recognised.
+    std::vector<ClockPlacement> placements;
+    {
+        std::lock_guard<std::mutex> lock(placementsMutex_);
+        placements = placements_;
+    }
+    for (const ClockPlacement& candidate : placements) {
+        if (candidate.valid && CursorOverClock(candidate, screenPoint)) {
+            placement_ = candidate;
+            // A click is also a request to see the card, so the next poll may
+            // skip the steady-hover delay and show it at once.
+            const ULONGLONG now = GetTickCount64();
+            hoverSinceTick_.store(now > kPopoverHoverDelayMs ? now - kPopoverHoverDelayMs : 1,
+                                  std::memory_order_relaxed);
+            return true;
+        }
+    }
+    return false;
+}
+
 LRESULT CALLBACK ClockApp::MouseHookProc(int code, WPARAM wParam, LPARAM lParam) {
     ClockApp* const self = mouseHookOwner_;
-    if (code == HC_ACTION && self != nullptr &&
-        (wParam == WM_LBUTTONDOWN || wParam == WM_RBUTTONDOWN || wParam == WM_MBUTTONDOWN ||
-         wParam == WM_XBUTTONDOWN)) {
-        const auto* const info = reinterpret_cast<const MSLLHOOKSTRUCT*>(lParam);
-        if (info != nullptr) {
-            self->DismissForOutsideClick(info->pt);
+    if (code == HC_ACTION && self != nullptr) {
+        const bool down = wParam == WM_LBUTTONDOWN || wParam == WM_RBUTTONDOWN ||
+                          wParam == WM_MBUTTONDOWN || wParam == WM_XBUTTONDOWN;
+        const bool up = wParam == WM_LBUTTONUP || wParam == WM_RBUTTONUP ||
+                        wParam == WM_MBUTTONUP || wParam == WM_XBUTTONUP;
+        if (down || up) {
+            const auto* const info = reinterpret_cast<const MSLLHOOKSTRUCT*>(lParam);
+            if (info != nullptr) {
+                // Only the left click opens the shell calendar. Both halves are
+                // swallowed while the replacement is on; splitting them would
+                // let the shell still react to the remaining half. Right and
+                // middle clicks keep their normal taskbar meaning.
+                const bool left = wParam == WM_LBUTTONDOWN || wParam == WM_LBUTTONUP;
+                if (left && self->HandleClockClick(info->pt)) {
+                    return 1;
+                }
+                if (down) {
+                    self->DismissForOutsideClick(info->pt);
+                }
+            }
         }
     }
     return CallNextHookEx(nullptr, code, wParam, lParam);
@@ -659,7 +833,11 @@ void ClockApp::DismissForOutsideClick(POINT screenPoint) {
     const bool popoverOpen = tooltip_.IsVisible();
     RECT aboutRect{};
     const bool aboutOpen = about_.ScreenRect(aboutRect);
-    if (!popoverOpen && !aboutOpen) {
+    const bool panelOpen = trayPanel_.IsVisible();
+    if (!popoverOpen && !aboutOpen && !panelOpen) {
+        return;
+    }
+    if (panelOpen && trayPanel_.ContainsPoint(screenPoint)) {
         return;
     }
     if (popoverOpen && tooltip_.ContainsPoint(screenPoint)) {
@@ -668,8 +846,11 @@ void ClockApp::DismissForOutsideClick(POINT screenPoint) {
     if (aboutOpen && PtInRect(&aboutRect, screenPoint) != FALSE) {
         return;
     }
+    if (panelOpen) {
+        trayPanel_.Hide(false);
+    }
     tooltip_.HideNow();
-    about_.Hide();
+    about_.Hide(false);
     revealOnStart_ = false;
     ResetHover();
 }
@@ -716,52 +897,98 @@ void ClockApp::AddTrayIcon() {
     if (tray_.IsAdded() || window_ == nullptr || icon_ == nullptr) {
         return;
     }
-    tray_.Add(window_, icon_, L"سه‌گاه");
+    tray_.Add(window_, icon_, L"Umi Calendar");
+}
+
+TrayPanelState ClockApp::CurrentTrayPanelState() const {
+    TrayPanelState state;
+    state.darkTheme = darkTheme_;
+    state.glassTheme = glassTheme_;
+    state.english = englishLanguage_;
+    state.startWithWindows = StartupEntryEnabled();
+    state.suppressNativeClock = suppressNativeClock_;
+    return state;
+}
+
+ThemeSettings ClockApp::CurrentTheme() const {
+    ThemeSettings theme;
+    theme.dark = darkTheme_;
+    theme.glass = glassTheme_;
+    return theme;
 }
 
 void ClockApp::ShowTrayMenu() {
-    if (menuOpen_ || shuttingDown_ || window_ == nullptr) {
+    if (shuttingDown_ || window_ == nullptr) {
         return;
     }
-    menuOpen_ = true;
+    if (trayPanel_.IsVisible()) {
+        trayPanel_.Hide();
+        return;
+    }
+    // The low-level mouse hook closes the panel before the tray icon sees the
+    // click, so a tray event that lands right after a close must not open it
+    // again: that click was itself the request to close.
+    if (trayPanel_.HiddenRecently(600)) {
+        return;
+    }
     ResetHover();
-
-    HMENU menu = CreatePopupMenu();
-    if (menu == nullptr) {
-        menuOpen_ = false;
-        return;
-    }
-    // "Exit" is English, so a leading left-to-right mark keeps it readable in
-    // the right-to-left menu instead of letting the label flip.
-    AppendMenuW(menu, MF_STRING | (StartupEntryEnabled() ? MF_CHECKED : MF_UNCHECKED),
-                kTrayStartupCommand, L"\u200EStart with Windows");
-    AppendMenuW(menu, MF_STRING, kTrayAboutCommand, L"\u200EAbout");
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, kTrayExitCommand, L"\u200EExit");
 
     POINT cursor{};
     GetCursorPos(&cursor);
-    HWND previous = GetForegroundWindow();
-    SetForegroundWindow(window_);
-    const UINT command =
-        static_cast<UINT>(TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
-                                         cursor.x, cursor.y, 0, window_, nullptr));
-    DestroyMenu(menu);
-    PostMessageW(window_, WM_NULL, 0, 0);
-    if (previous != nullptr && previous != window_ && (IsWindow(previous) != 0)) {
-        SetForegroundWindow(previous);
+    UINT dpi = placement_.dpi;
+    if (dpi == 0 && window_ != nullptr) {
+        dpi = GetDpiForWindow(window_);
     }
+    trayPanel_.Show(cursor, dpi != 0 ? dpi : 96, CurrentTrayPanelState(), window_);
+}
 
-    menuOpen_ = false;
-    if (command == kTrayStartupCommand) {
-        const bool enabled = !StartupEntryEnabled();
-        SetStartupEntry(enabled);
-        RememberStartAtLogon(enabled);
-    } else if (command == kTrayAboutCommand) {
-        ShowAbout();
-    } else if (command == kTrayExitCommand) {
-        Shutdown();
+void ClockApp::HandleTrayCommand(UINT command) {
+    if (shuttingDown_) {
+        return;
     }
+    switch (command) {
+        case kTrayDarkThemeCommand:
+            darkTheme_ = !darkTheme_;
+            RememberDarkTheme(darkTheme_);
+            tooltip_.SetTheme(CurrentTheme());
+            about_.SetTheme(CurrentTheme());
+            break;
+        case kTrayGlassThemeCommand:
+            glassTheme_ = !glassTheme_;
+            WriteFlag(kGlassThemeValue, glassTheme_);
+            tooltip_.SetTheme(CurrentTheme());
+            about_.SetTheme(CurrentTheme());
+            break;
+        case kTrayEnglishCommand:
+            englishLanguage_ = !englishLanguage_;
+            WriteFlag(kEnglishValue, englishLanguage_);
+            tooltip_.SetEnglish(englishLanguage_);
+            break;
+        case kTraySuppressNativeCommand:
+            suppressNativeClock_ = !suppressNativeClock_;
+            WriteFlag(kSuppressNativeClockValue, suppressNativeClock_);
+            // Turning the replacement off restores Windows exactly as it was;
+            // nothing was patched or unhooked, only a click filter was skipped.
+            clickSuppressed_ = false;
+            break;
+        case kTrayStartupCommand: {
+            const bool enabled = !StartupEntryEnabled();
+            SetStartupEntry(enabled);
+            RememberStartAtLogon(enabled);
+            break;
+        }
+        case kTrayAboutCommand:
+            ShowAbout();
+            return;
+        case kTrayExitCommand:
+            Shutdown();
+            return;
+        default:
+            return;
+    }
+    // Only the switches reach this line; they repaint the open panel with the
+    // value that was just written.
+    trayPanel_.SetState(CurrentTrayPanelState());
 }
 
 void ClockApp::ShowAbout() {
@@ -794,6 +1021,7 @@ void ClockApp::ShowAbout() {
         }
         dpi = GetDpiForSystem();
     }
+    about_.SetTheme(CurrentTheme());
     about_.Show(window_, anchor, monitor, dpi);
 }
 

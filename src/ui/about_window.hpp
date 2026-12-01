@@ -8,6 +8,7 @@
 #include "card_motion.hpp"
 #include "composition_surface.hpp"
 #include "graphics_device.hpp"
+#include "theme.hpp"
 
 namespace segah {
 
@@ -32,10 +33,15 @@ public:
     // anchor is the clock rectangle the card points at; monitor is the monitor
     // it must stay inside.
     bool Show(HWND owner, const RECT& anchor, const RECT& monitor, UINT dpi);
-    void Hide();
+    // restoreForeground is false when another window is taking the focus (an
+    // outside click or an activation change), so the card does not pull it back.
+    void Hide(bool restoreForeground = true);
     // Puts the open card back at the top of the topmost band if another window
     // has slipped above it.
     void EnsureTopMost();
+    // The About card follows the same independent Glass/Dark switches as the
+    // calendar popover and the tray panel.
+    void SetTheme(const ThemeSettings& theme);
 
     // The card's screen rectangle, used to keep the calendar popover open for a
     // moment after the card closes.
@@ -65,6 +71,7 @@ private:
 
     HWND window_ = nullptr;
     HWND owner_ = nullptr;
+    HWND previousForeground_ = nullptr;
     GraphicsDevice* device_ = nullptr;
     HINSTANCE instance_ = nullptr;
     bool classRegistered_ = false;
@@ -74,6 +81,7 @@ private:
     RECT anchor_{};
     RECT monitor_{};
     UINT dpi_ = 96;
+    ThemeSettings theme_{true, false};
 
     int bodyLeft_ = 0;
     int bodyTop_ = 0;

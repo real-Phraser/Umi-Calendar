@@ -69,7 +69,7 @@ bool GraphicsDevice::InitText(HINSTANCE instance) {
         return false;
     }
 
-    HRSRC resource = FindResourceW(instance, MAKEINTRESOURCEW(IDR_VAZIRMATN), RT_RCDATA);
+    HRSRC resource = FindResourceW(instance, MAKEINTRESOURCEW(IDR_UI_FONT), RT_RCDATA);
     if (resource == nullptr) {
         return true;
     }
@@ -164,7 +164,7 @@ Microsoft::WRL::ComPtr<IDWriteTextFormat> GraphicsDevice::CreateTextFormat(
     }
     HRESULT result = E_FAIL;
     if (fontCollection_ != nullptr) {
-        const wchar_t* familyName = familyName_.empty() ? L"Vazirmatn" : familyName_.c_str();
+        const wchar_t* familyName = familyName_.empty() ? L"Vazirmatn UI" : familyName_.c_str();
         result = dwriteFactory_->CreateTextFormat(
             familyName, fontCollection_.Get(), DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
             DWRITE_FONT_STRETCH_NORMAL, size, L"fa-IR", format.ReleaseAndGetAddressOf());

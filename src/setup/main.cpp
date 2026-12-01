@@ -45,7 +45,7 @@ std::wstring InstallDir() {
     }
     std::wstring dir(path);
     CoTaskMemFree(path);
-    dir += L"\\Programs\\segah";
+    dir += L"\\Programs\\UmiCalendar";
     return dir;
 }
 

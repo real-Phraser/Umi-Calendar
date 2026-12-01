@@ -2,13 +2,13 @@
 
 /* Keep the version numbers in sync with set_version() in xmake.lua. */
 #define IDI_SETUP_ICON 101
-#define IDR_VAZIRMATN 200
+#define IDR_UI_FONT 200
 #define IDR_SPLASH_ICON 400
 
 /* Paths are relative to the project root, where xmake invokes rc.exe. */
 IDI_SETUP_ICON ICON "resources/app.ico"
-IDR_VAZIRMATN RCDATA "resources/vazirmatn-ui-regular.ttf"
-IDR_SPLASH_ICON RCDATA "resources/segah.png"
+IDR_UI_FONT RCDATA "resources/vazirmatn-ui-regular.ttf"
+IDR_SPLASH_ICON RCDATA "resources/umi-logo.png"
 1 RT_MANIFEST "resources/app.manifest"
 
 VS_VERSION_INFO VERSIONINFO
@@ -24,13 +24,13 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName",      "AyubSoftware"
-            VALUE "FileDescription",  "Segah Installer"
+            VALUE "CompanyName",      "Umi Calendar"
+            VALUE "FileDescription",  "Umi Calendar Installer"
             VALUE "FileVersion",      "1.0.0.0"
             VALUE "InternalName",     "setup"
-            VALUE "LegalCopyright",   "Copyright (C) 2026 AyubSoftware"
+            VALUE "LegalCopyright",   "Copyright (C) 2026 Umi Calendar"
             VALUE "OriginalFilename", "setup.exe"
-            VALUE "ProductName",      "Segah"
+            VALUE "ProductName",      "Umi Calendar"
             VALUE "ProductVersion",   "1.0.0.0"
         END
     END

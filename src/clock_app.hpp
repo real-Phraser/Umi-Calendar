@@ -2,6 +2,8 @@
 
 #include <windows.h>
 
+#include <atomic>
+#include <mutex>
 #include <vector>
 
 #include "about_window.hpp"
@@ -9,14 +11,17 @@
 #include "graphics_device.hpp"
 #include "native_calendar.hpp"
 #include "taskbar_clock_locator.hpp"
+#include "theme.hpp"
 #include "tooltip_window.hpp"
 #include "tray_icon.hpp"
+#include "tray_panel.hpp"
 
 namespace segah {
 
-// Keeps the native taskbar clock untouched. It watches the cursor and opens a
-// compact milky-white popover above the clock with the weekday name, the
-// Jalali, Gregorian and Hijri dates and the occasions of the day.
+// Watches the cursor and opens a compact popover above the taskbar clock with
+// the weekday name, the Jalali, Gregorian and Hijri dates and the occasions of
+// the day. The native clock is left alone by default; an opt-in tray switch can
+// replace its flyout with this popover.
 class ClockApp {
 public:
     explicit ClockApp(HINSTANCE instance);
@@ -36,6 +41,7 @@ public:
 private:
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
     static LRESULT CALLBACK MouseHookProc(int code, WPARAM wParam, LPARAM lParam);
+    static BOOL CALLBACK HideNativeFlyoutProc(HWND window, LPARAM lParam);
     LRESULT HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 
     bool CreateMessageWindow();
@@ -43,13 +49,23 @@ private:
     void OnPoll();
     void OnTrayEvent(LPARAM lParam);
     void ShowTrayMenu();
+    void HandleTrayCommand(UINT command);
+    TrayPanelState CurrentTrayPanelState() const;
+    ThemeSettings CurrentTheme() const;
     void ShowAbout();
     void AddTrayIcon();
     void ResetHover();
     void DismissForOutsideClick(POINT screenPoint);
-    static void SuppressNativeClockTooltip(const ClockPlacement& placement);
+    // Swallows a click that lands on the taskbar clock while the native flyout
+    // is being replaced, so Windows never opens its own calendar. Returns true
+    // when the click was consumed and must not reach the taskbar.
+    bool HandleClockClick(POINT screenPoint);
+    bool NativeSuppressionActive() const;
+    bool ShouldSuppressNativeFlyout(HWND window) const;
+    void SuppressNativeClockTooltip();
     void RefreshPopoverContent(const CalendarSnapshot& snapshot);
     const ClockPlacement& PreferredPlacement() const;
+    static RECT PlacementBounds(const ClockPlacement& placement);
 
     static bool CursorOverClock(const ClockPlacement& placement, POINT cursor);
     static bool TaskbarIsUnderClock(const ClockPlacement& placement);
@@ -72,9 +88,11 @@ private:
     CalendarService calendar_;
     TooltipWindow tooltip_;
     AboutWindow about_;
+    TrayPanel trayPanel_;
 
     // Every taskbar the locator currently sees; placement_ is the one the
     // cursor is on (or the last one it was on), which the popover anchors to.
+    mutable std::mutex placementsMutex_;
     std::vector<ClockPlacement> placements_;
     ClockPlacement placement_;
 
@@ -90,11 +108,17 @@ private:
     bool hovering_ = false;
     bool clickSuppressed_ = false;
     bool hasShownContent_ = false;
-    bool menuOpen_ = false;
     bool revealOnStart_ = false;
+    bool darkTheme_ = true;
+    bool glassTheme_ = false;
+    bool englishLanguage_ = false;
+    // Off by default: out of the box the taskbar clock keeps behaving exactly
+    // as Windows ships it. The tray switch turns the replacement on.
+    bool suppressNativeClock_ = false;
     ULONGLONG lastTrayRetryTick_ = 0;
     ULONGLONG lastTopMostTick_ = 0;
-    ULONGLONG hoverSinceTick_ = 0;
+    ULONGLONG lastNativeSweepTick_ = 0;
+    std::atomic<ULONGLONG> hoverSinceTick_{0};
 };
 
 }  // namespace segah
