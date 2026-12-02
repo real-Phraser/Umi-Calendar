@@ -4,6 +4,10 @@
 
 # Umi Calendar
 
+[![Windows](https://img.shields.io/badge/Windows-0078d4?style-logo=gitpod)](https://gitpod.io/#https://github.com/amnezia-vpn/amnezia-client)
+
+---
+
 اومی، یک ابزار سبک برای نمایش تاریخ‌های فارسی در ویندوز ۱۰ و ۱۱ است. برنامه ساعت و تقویم اصلی ویندوز را جایگزین نمی‌کند؛ با قرارگرفتن نشانگر روی ساعت تسک‌بار، کارت تاریخ نمایش داده می‌شود.
 <div align="right">
 
