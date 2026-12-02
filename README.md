@@ -6,9 +6,10 @@
 
 سه‌گاه یک ابزار سبک برای نمایش تاریخ‌های فارسی در ویندوز ۱۰ و ۱۱ است. برنامه ساعت و تقویم اصلی ویندوز را جایگزین نمی‌کند؛ با قرارگرفتن نشانگر روی ساعت تسک‌بار، کارت تاریخ سه‌گاه نمایش داده می‌شود.
 <div align="right">
+
 ------
 
-  <img width="289" height="347" alt="Screenshot 2026-12-01 111656" src="https://github.com/user-attachments/assets/e45e8688-0143-40de-a8de-cb54db2a1e5d" />
+<img width="289" height="347" alt="Screenshot 2026-12-01 111656" src="https://github.com/user-attachments/assets/e45e8688-0143-40de-a8de-cb54db2a1e5d" />
 
 
 <img width="370" height="302" alt="Screenshot 2026-12-01 111644" src="https://github.com/user-attachments/assets/ef2ce2fe-7e40-4f97-889f-218700843782" />
