@@ -4,7 +4,7 @@
 
 # Umi Calendar
 
-[![Windows](https://img.shields.io/badge/Windows-0078d4?style-logo=gitpod)](https://gitpod.io/#https://github.com/amnezia-vpn/amnezia-client)
+[![Windows](https://img.shields.io/badge/Windows-0078d4?style-logo=gitpod)]
 
 ---
 
